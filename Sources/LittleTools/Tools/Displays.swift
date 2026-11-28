@@ -279,6 +279,7 @@ struct BrightnessSlider: View {
             Slider(value: Binding(get: { value }, set: { model.set(display.id, $0) }), in: 0...1)
                 .accessibilityLabel("\(display.name) brightness")
                 .accessibilityValue("\(Int(value * 100)) percent")
+                .frame(maxWidth: .infinity)
             Image(systemName: "sun.max").foregroundStyle(.secondary).accessibilityHidden(true)
             Text("\(Int((value * 100).rounded()))%")
                 .monospacedDigit()
