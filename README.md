@@ -43,7 +43,7 @@ Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md)
 - **Helper** → a small daemon at `/Library/PrivilegedHelperTools/local.littletools.helper`, started by launchd. It keeps the charge limit working when the app is closed.
   - **Stop or remove** → **Uninstall Helper…** on the Battery page. Charging and fans go back to normal.
   - **Log** → `/var/log/littletools-helper.log`
-- **After rebuilding** → macOS may ask for Accessibility again, because an ad-hoc signed app changes identity with each build. Remove the old entry and add the new app.
+- **Signing** → `scripts/build.sh` signs with a self-signed certificate, "Little Tools Local", that it creates in your login keychain the first time. Because the signature stays the same, Accessibility and Automation permissions survive rebuilds. The first build asks once to let codesign use the key: enter your login password and click **Always Allow**. `LT_ADHOC=1 scripts/build.sh` uses an ad-hoc signature instead; then permissions reset after each rebuild.
 - **Battery** → turn off **Optimized Battery Charging** in System Settings › Battery so the two don't fight.
 
 ---

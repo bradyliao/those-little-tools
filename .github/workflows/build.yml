@@ -19,7 +19,7 @@ jobs:
       - name: Swift version
         run: swift --version
       - name: Build app
-        run: scripts/build.sh
+        run: LT_ADHOC=1 scripts/build.sh  # the signing job tests the certificate
       - name: Launch smoke test (every page)
         run: |
           mkdir -p build/screenshots
@@ -59,6 +59,33 @@ jobs:
           name: screenshots
           path: build/screenshots
           if-no-files-found: ignore
+
+  signing:
+    name: Stable signature across rebuilds
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Temporary keychain
+        run: |
+          security create-keychain -p ci ci.keychain
+          security unlock-keychain -p ci ci.keychain
+          security set-keychain-settings ci.keychain
+          security list-keychains -d user -s ci.keychain $(security list-keychains -d user | tr -d '"')
+      - name: Build twice and compare the designated requirement
+        env:
+          LT_SIGN_KEYCHAIN_PASSWORD: ci
+        run: |
+          export LT_SIGN_KEYCHAIN="$HOME/Library/Keychains/ci.keychain-db"
+          scripts/build.sh | tee build1.log
+          grep -q "Signed: Little Tools Local" build1.log
+          codesign -dr - "build/Little Tools.app" 2>&1 | tee req1.txt
+          grep -q "certificate leaf" req1.txt
+          touch Sources/LittleTools/App.swift
+          scripts/build.sh | tee build2.log
+          grep -q "Created the signing certificate" build2.log && { echo "certificate created twice"; exit 1; } || true
+          codesign -dr - "build/Little Tools.app" > req2.txt 2>&1
+          diff req1.txt req2.txt && echo "Designated requirement is the same across rebuilds"
+          codesign --verify --deep --strict "build/Little Tools.app" && echo "Signature verifies"
 
   build-command-line-tools:
     runs-on: macos-15
