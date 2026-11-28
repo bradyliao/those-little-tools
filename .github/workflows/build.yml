@@ -15,13 +15,19 @@ jobs:
         run: swift --version
       - name: Build app
         run: scripts/build.sh
-      - name: Launch smoke test
+      - name: Launch smoke test (every page)
         run: |
-          open "build/Little Tools.app"
-          sleep 8
-          pgrep -x LittleTools >/dev/null && echo "App is running" || { echo "App exited at launch"; exit 1; }
-          screencapture -x build/screenshot.png || true
-          pkill -x LittleTools || true
+          mkdir -p build/screenshots
+          for page in menuBar fileNames thermals battery clipboard dotClean network disk shortcuts; do
+            defaults write local.littletools.app selectedTool -string "$page"
+            open "build/Little Tools.app"
+            sleep 6
+            if ! pgrep -x LittleTools >/dev/null; then echo "App exited on page $page"; exit 1; fi
+            echo "OK: $page"
+            screencapture -x "build/screenshots/$page.png" || true
+            pkill -x LittleTools || true
+            sleep 2
+          done
       - name: Zip app
         run: cd build && ditto -c -k --keepParent "Little Tools.app" "Little-Tools.zip"
       - uses: actions/upload-artifact@v4
@@ -31,6 +37,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshot
-          path: build/screenshot.png
+          name: screenshots
+          path: build/screenshots
           if-no-files-found: ignore
