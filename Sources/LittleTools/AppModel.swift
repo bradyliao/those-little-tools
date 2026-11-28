@@ -45,23 +45,58 @@ enum ToolID: String, CaseIterable, Identifiable, Codable {
 }
 
 /// App-wide preferences, saved in UserDefaults.
+///
+/// Every setter does nothing when the value is unchanged. SwiftUI (macOS 27) writes
+/// bindings such as the sidebar selection back on every update; publishing those
+/// no-op writes re-rendered the whole app and its main menu in an endless loop
+/// (the app hung at launch).
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private let defaults = UserDefaults.standard
 
+    private var _sidebarOrder: [ToolID]
+    private var _hiddenTools: Set<ToolID>
+    private var _menuBarTools: [ToolID]
+    private var _showDockIcon: Bool
+    private var _selection: ToolID?
+
     /// Sidebar order. The Menu Bar manager always comes first.
-    @Published var sidebarOrder: [ToolID] { didSet { save(sidebarOrder, "sidebarOrder") } }
-    @Published var hiddenTools: Set<ToolID> { didSet { save(Array(hiddenTools), "hiddenTools") } }
+    var sidebarOrder: [ToolID] {
+        get { _sidebarOrder }
+        set { if update(&_sidebarOrder, newValue) { save(newValue, "sidebarOrder") } }
+    }
+    var hiddenTools: Set<ToolID> {
+        get { _hiddenTools }
+        set { if update(&_hiddenTools, newValue) { save(Array(newValue), "hiddenTools") } }
+    }
     /// Tools shown in the menu bar popup, in order.
-    @Published var menuBarTools: [ToolID] { didSet { save(menuBarTools, "menuBarTools") } }
-    @Published var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: "showMenuBarIcon") } }
-    @Published var showDockIcon: Bool {
-        didSet {
-            defaults.set(showDockIcon, forKey: "showDockIcon")
-            applyDockPolicy()
+    var menuBarTools: [ToolID] {
+        get { _menuBarTools }
+        set { if update(&_menuBarTools, newValue) { save(newValue, "menuBarTools") } }
+    }
+    /// Stored under "showMenuBarIcon"; the App scene reads the same key with @AppStorage.
+    var showMenuBarIcon: Bool {
+        get { defaults.object(forKey: Self.menuBarIconKey) as? Bool ?? true }
+        set {
+            guard newValue != showMenuBarIcon else { return }
+            objectWillChange.send()
+            defaults.set(newValue, forKey: Self.menuBarIconKey)
         }
     }
-    @Published var selection: ToolID? = .menuBar
+    static let menuBarIconKey = "showMenuBarIcon"
+    var showDockIcon: Bool {
+        get { _showDockIcon }
+        set {
+            if update(&_showDockIcon, newValue) {
+                defaults.set(newValue, forKey: "showDockIcon")
+                applyDockPolicy()
+            }
+        }
+    }
+    var selection: ToolID? {
+        get { _selection }
+        set { if update(&_selection, newValue), let t = newValue { defaults.set(t.rawValue, forKey: "selectedTool") } }
+    }
 
     private init() {
         func load<T: Decodable>(_ key: String) -> T? {
@@ -72,13 +107,12 @@ final class AppSettings: ObservableObject {
         // Add tools introduced after the order was saved.
         for t in ToolID.allCases where !order.contains(t) { order.append(t) }
         order.removeAll { $0 == .menuBar }
-        sidebarOrder = [.menuBar] + order
-        hiddenTools = Set(load("hiddenTools") ?? [ToolID]())
-        menuBarTools = load("menuBarTools") ?? [.clipboard, .network]
+        _sidebarOrder = [.menuBar] + order
+        _hiddenTools = Set(load("hiddenTools") ?? [ToolID]())
+        _menuBarTools = load("menuBarTools") ?? [.clipboard, .network]
         let ud = UserDefaults.standard
-        showMenuBarIcon = ud.object(forKey: "showMenuBarIcon") as? Bool ?? true
-        showDockIcon = ud.object(forKey: "showDockIcon") as? Bool ?? true
-        if let raw = ud.string(forKey: "selectedTool"), let t = ToolID(rawValue: raw) { selection = t }
+        _showDockIcon = ud.object(forKey: "showDockIcon") as? Bool ?? true
+        _selection = ud.string(forKey: "selectedTool").flatMap(ToolID.init(rawValue:)) ?? .menuBar
     }
 
     var visibleSidebarTools: [ToolID] {
@@ -87,11 +121,18 @@ final class AppSettings: ObservableObject {
 
     func select(_ tool: ToolID) {
         selection = tool
-        defaults.set(tool.rawValue, forKey: "selectedTool")
     }
 
     func applyDockPolicy() {
         NSApp.setActivationPolicy(showDockIcon ? .regular : .accessory)
+    }
+
+    /// Stores and publishes only a real change. Returns whether it changed.
+    private func update<T: Equatable>(_ storage: inout T, _ value: T) -> Bool {
+        guard storage != value else { return false }
+        objectWillChange.send()
+        storage = value
+        return true
     }
 
     private func save<T: Encodable>(_ value: T, _ key: String) {

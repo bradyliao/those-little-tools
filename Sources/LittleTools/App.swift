@@ -4,7 +4,10 @@ import AppKit
 @main
 struct LittleToolsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var settings = AppSettings.shared
+    // Don't observe all of AppSettings here: any change would rebuild every scene
+    // and the main menu. The scene only needs the menu bar icon flag.
+    @AppStorage(AppSettings.menuBarIconKey) private var showMenuBarIcon = true
+    private let settings = AppSettings.shared
 
     var body: some Scene {
         Window("Little Tools", id: "main") {
@@ -18,7 +21,10 @@ struct LittleToolsApp: App {
             ToolCommands(settings: settings)
         }
 
-        MenuBarExtra(isInserted: $settings.showMenuBarIcon) {
+        MenuBarExtra(isInserted: Binding(
+            get: { showMenuBarIcon },
+            set: { if $0 != showMenuBarIcon { settings.showMenuBarIcon = $0 } }
+        )) {
             MenuBarPopup()
                 .environmentObject(settings)
         } label: {

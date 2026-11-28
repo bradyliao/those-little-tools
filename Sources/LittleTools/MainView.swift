@@ -7,7 +7,7 @@ struct MainView: View {
         NavigationSplitView {
             List(selection: Binding(
                 get: { settings.selection },
-                set: { if let t = $0 { settings.select(t) } }
+                set: { if let t = $0, t != settings.selection { settings.select(t) } }
             )) {
                 ForEach(settings.visibleSidebarTools) { tool in
                     Label(tool.title, systemImage: tool.symbol)
