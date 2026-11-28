@@ -32,4 +32,9 @@ typedef void (*lt_dirent_cb)(void *ctx, const char *name, int kind, int mountPoi
 // Returns 0, or the errno that stopped it (EACCES/EPERM when access is denied).
 int lt_read_dir(const char *path, void *ctx, lt_dirent_cb cb, void *buf, size_t bufsize);
 
+// hidtemp.c declares private HID functions that clash with the IOKit headers DDC.h pulls in.
+#ifndef LT_NO_DDC
+#include "DDC.h"
+#endif
+
 #endif

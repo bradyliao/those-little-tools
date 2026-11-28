@@ -1,6 +1,7 @@
 // Apple Silicon temperature sensors through the IOHIDEventSystem.
 // These functions are exported by IOKit but not in the public headers, so they are
 // declared here with private opaque types. Used the same way by Stats and others.
+#define LT_NO_DDC
 #include "CSupport.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <string.h>
