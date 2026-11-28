@@ -8,11 +8,11 @@ import CSupport
 /// Talks DDC/CI (the monitor control protocol) to one external display over
 /// IOAVService, the way MonitorControl does on Apple Silicon.
 final class DDCChannel: @unchecked Sendable {
-    private let service: IOAVServiceRef
+    private let service: IOAVService
     private let queue = DispatchQueue(label: "local.littletools.ddc")
     static let brightness: UInt8 = 0x10
 
-    init(service: IOAVServiceRef) { self.service = service }
+    init(service: IOAVService) { self.service = service }
 
     /// Reads a VCP feature. Returns (current, max), or nil if the display doesn't answer.
     func read(_ vcp: UInt8) -> (current: Int, max: Int)? {
