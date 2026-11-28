@@ -1,0 +1,54 @@
+# Little Tools
+
+One native Mac app (Swift + SwiftUI, no third-party code) with the small tools I want on every Mac.
+A sidebar of tools, plus one menu bar icon whose popup shows the tools you pick.
+
+| Tool | What it does | Built on |
+|---|---|---|
+| **Menu Bar** | Choose which tools appear in the menu bar popup, and their order | SwiftUI `MenuBarExtra` |
+| **File Names** | Finds names that break on Mac, Windows or Linux; edit the New Name column, then **Rename All** (undoable) | Swift rules, `FileManager` |
+| **Temps & Fans** | Temperatures by part, fan speeds; set a fixed fan speed | IOKit SMC + HID sensors |
+| **Battery** | Stop charging at 80%, use the battery down to 20% while plugged in, then charge again; scheduled full charge | SMC charge keys via the helper |
+| **Clipboard** | Clipboard history with search and pins; skips password-manager copies | `NSPasteboard` |
+| **Clean Drives** | Runs `dot_clean` on external drives, optionally removes `.DS_Store`, ejects | `/usr/sbin/dot_clean` |
+| **Speed Test** | Download, upload, responsiveness; history | `/usr/bin/networkquality` |
+| **Disk Space** | Interactive sunburst of what uses space; reveal or move to Trash | `FileManager` |
+| **Shortcuts** | ⌘G searches Google for the selected text in any app; add more search shortcuts | Carbon hot keys + Accessibility |
+
+Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md). The plan is in [PLAN.md](PLAN.md).
+
+---
+
+## Build
+
+**Requirements:** macOS 13 or later, Apple Silicon. Xcode 16+ or the Command Line Tools with Swift 6 (`swift --version`).
+
+1. **Clone:** `git clone https://github.com/bradyliao/those-little-tools.git`
+2. **Build:** `scripts/build.sh` → `build/Little Tools.app`
+   - `scripts/build.sh --install` → also copies it to `/Applications`.
+3. **First launch:** right-click the app → **Open** (it's ad-hoc signed, not notarized).
+
+**No tools on the Mac?** Every push builds on GitHub Actions. Open the repo's **Actions** tab → latest **Build** run → download **Little-Tools** (a zip), then AirDrop it to the Mac.
+
+---
+
+## Permissions and the helper
+
+| Feature | Needs | Where to allow |
+|---|---|---|
+| **Shortcuts** | Accessibility | System Settings › Privacy & Security › Accessibility |
+| **Disk Space** (all folders) | Full Disk Access | System Settings › Privacy & Security › Full Disk Access |
+| **Fans, Battery** | The root helper | **Install Helper…** button on either page (asks for your password once) |
+
+- **Helper** → a small daemon at `/Library/PrivilegedHelperTools/local.littletools.helper`, started by launchd. It keeps the charge limit working when the app is closed.
+  - **Stop or remove** → **Uninstall Helper…** on the Battery page. Charging and fans go back to normal.
+  - **Log** → `/var/log/littletools-helper.log`
+- **After rebuilding** → macOS may ask for Accessibility again, because an ad-hoc signed app changes identity with each build. Remove the old entry and add the new app.
+- **Battery** → turn off **Optimized Battery Charging** in System Settings › Battery so the two don't fight.
+
+---
+
+## Known limits
+
+- **Fans and charging** use undocumented SMC keys (the same ones TG Pro, AlDente and `batt` use). Apple can change them in a macOS update; if that happens, those two pages stop working and the rest keeps working.
+- **⌘G** replaces Find Next in every app while the shortcut is on. Change it on the Shortcuts page.

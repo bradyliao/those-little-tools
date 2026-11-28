@@ -1,5 +1,4 @@
 import Foundation
-import IOKit.ps
 import Shared
 
 /// Runs as root. Owns the charging state and manual fan speeds.
@@ -107,28 +106,7 @@ final class Controller {
 
     // MARK: Battery
 
-    struct Battery {
-        var percent: Int
-        var pluggedIn: Bool
-        var charging: Bool
-    }
-
-    func readBattery() -> Battery {
-        var b = Battery(percent: 0, pluggedIn: false, charging: false)
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return b }
-        for ps in list {
-            guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any] else { continue }
-            if let type = d[kIOPSTypeKey] as? String, type != kIOPSInternalBatteryType { continue }
-            let cur = d[kIOPSCurrentCapacityKey] as? Int ?? 0
-            let max = d[kIOPSMaxCapacityKey] as? Int ?? 100
-            b.percent = max > 0 ? Int((Double(cur) / Double(max) * 100).rounded()) : cur
-            b.charging = d[kIOPSIsChargingKey] as? Bool ?? false
-        }
-        // The adapter stays "connected" even when we switch it off to discharge.
-        b.pluggedIn = IOPSCopyExternalPowerAdapterDetails() != nil
-        return b
-    }
+    func readBattery() -> BatteryReading { BatteryReader.read() }
 
     var chargeKeys: String {
         if SMC.exists("CHTE") { return "CHTE" }

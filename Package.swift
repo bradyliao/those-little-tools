@@ -16,7 +16,8 @@ let package = Package(
         .target(
             name: "Shared",
             dependencies: ["CSupport"],
-            path: "Sources/Shared"
+            path: "Sources/Shared",
+            linkerSettings: [.linkedFramework("IOKit")]
         ),
         // The app (window + menu bar icon).
         .executableTarget(

@@ -58,15 +58,20 @@ var rootPort: io_connect_t = 0
 var notifier: io_object_t = 0
 var notifyPort: IONotificationPortRef?
 
+// iokit_common_msg(...) values; the C macros aren't visible to Swift.
+let msgCanSystemSleep: UInt32 = 0xE000_0270
+let msgSystemWillSleep: UInt32 = 0xE000_0280
+let msgSystemHasPoweredOn: UInt32 = 0xE000_0300
+
 let powerCallback: IOServiceInterestCallback = { _, _, messageType, messageArgument in
     let arg = Int(bitPattern: messageArgument)
     switch messageType {
-    case UInt32(kIOMessageCanSystemSleep):
+    case msgCanSystemSleep:
         IOAllowPowerChange(rootPort, arg)
-    case UInt32(kIOMessageSystemWillSleep):
+    case msgSystemWillSleep:
         controller.queue.sync { controller.willSleep() }
         IOAllowPowerChange(rootPort, arg)
-    case UInt32(kIOMessageSystemHasPoweredOn):
+    case msgSystemHasPoweredOn:
         controller.queue.async { controller.tick() }
     default:
         break

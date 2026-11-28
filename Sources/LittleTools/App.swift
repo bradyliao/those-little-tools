@@ -1,0 +1,86 @@
+import SwiftUI
+import AppKit
+
+@main
+struct LittleToolsApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var settings = AppSettings.shared
+
+    var body: some Scene {
+        Window("Little Tools", id: "main") {
+            MainView()
+                .environmentObject(settings)
+                .frame(minWidth: 760, minHeight: 480)
+        }
+        .defaultSize(width: 1000, height: 640)
+        .commands {
+            SidebarCommands()
+            ToolCommands(settings: settings)
+        }
+
+        MenuBarExtra(isInserted: $settings.showMenuBarIcon) {
+            MenuBarPopup()
+                .environmentObject(settings)
+        } label: {
+            Image(systemName: "wrench.and.screwdriver")
+                .accessibilityLabel("Little Tools")
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+                .environmentObject(settings)
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        AppSettings.shared.applyDockPolicy()
+        // Background services that must run even when their page isn't open.
+        ClipboardStore.shared.start()
+        ShortcutManager.shared.registerAll()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false // keep running in the menu bar
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        true
+    }
+}
+
+/// The Tools menu: every page, plus the main actions, are reachable from the menu bar.
+struct ToolCommands: Commands {
+    @ObservedObject var settings: AppSettings
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandMenu("Tools") {
+            ForEach(Array(settings.visibleSidebarTools.enumerated()), id: \.element) { index, tool in
+                if index < 9 {
+                    Button(tool.title) { show(tool) }
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                } else {
+                    Button(tool.title) { show(tool) }
+                }
+            }
+            Divider()
+            Button("Run Speed Test") {
+                show(.network)
+                NetworkTester.shared.start()
+            }
+            Button("Clear Clipboard History…") {
+                show(.clipboard)
+                ClipboardStore.shared.askToClear = true
+            }
+        }
+    }
+
+    private func show(_ tool: ToolID) {
+        settings.select(tool)
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
