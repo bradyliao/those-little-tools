@@ -3,22 +3,32 @@ import AppKit
 
 // MARK: - Tree
 
+/// One file or folder in a scan. Kept small: a scan can hold millions of these.
 final class DiskNode: Identifiable {
-    let id = UUID()
-    let url: URL
     let name: String
     let isDirectory: Bool
     var size: Int64
-    var children: [DiskNode]
-    weak var parent: DiskNode?
+    var children: [DiskNode] = []
+    /// Not `weak`: weak references cost an extra allocation per node. The tree is
+    /// owned from the root, and DiskModel keeps a replaced tree alive one scan longer
+    /// (see `retired`), so a parent always outlives the nodes the views still hold.
+    unowned(unsafe) var parent: DiskNode?
+    /// Full path, set on the root node only.
+    private let rootPath: String?
 
-    init(url: URL, name: String, isDirectory: Bool, size: Int64, children: [DiskNode] = []) {
-        self.url = url
+    init(name: String, isDirectory: Bool, size: Int64, rootPath: String? = nil) {
         self.name = name
         self.isDirectory = isDirectory
         self.size = size
-        self.children = children
+        self.rootPath = rootPath
     }
+
+    var filePath: String {
+        if let parent { return (parent.filePath as NSString).appendingPathComponent(name) }
+        return rootPath ?? name
+    }
+
+    var url: URL { URL(fileURLWithPath: filePath, isDirectory: isDirectory) }
 
     var path: [DiskNode] {
         var out: [DiskNode] = [self]
@@ -28,71 +38,140 @@ final class DiskNode: Identifiable {
     }
 }
 
-/// Thread-safe progress shared between the scan and the UI.
+/// Thread-safe progress shared between the scan and the UI. Updated once per folder.
 final class ScanProgress: @unchecked Sendable {
     private let lock = NSLock()
     private var _files = 0
     private var _bytes: Int64 = 0
-    private var _current = ""
     private var _cancelled = false
     private var _unreadable = 0
 
-    func add(bytes: Int64, path: String) {
-        lock.lock(); _files += 1; _bytes += bytes
-        if _files % 500 == 0 { _current = path }
-        lock.unlock()
+    func add(files: Int, bytes: Int64) {
+        lock.lock(); _files += files; _bytes += bytes; lock.unlock()
     }
     func unreadable() { lock.lock(); _unreadable += 1; lock.unlock() }
     func cancel() { lock.lock(); _cancelled = true; lock.unlock() }
     var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return _cancelled }
-    var snapshot: (files: Int, bytes: Int64, current: String, unreadable: Int) {
+    var snapshot: (files: Int, bytes: Int64, unreadable: Int) {
         lock.lock(); defer { lock.unlock() }
-        return (_files, _bytes, _current, _unreadable)
+        return (_files, _bytes, _unreadable)
     }
 }
 
+/// Scans a folder tree with getattrlistbulk on several threads at once.
 enum DiskScanner {
-    static let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
     /// Paths skipped when scanning the startup disk: other volumes and the system's own mounts.
     static let skipFromRoot: Set<String> = ["/Volumes", "/System/Volumes", "/dev", "/private/var/vm/sleepimage"]
 
-    static func scan(_ url: URL, progress: ScanProgress) -> DiskNode {
-        let fromRoot = url.path == "/"
-        return scanDir(url, name: url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent,
-                       fromRoot: fromRoot, progress: progress)
+    /// Collects one folder's entries (filled by the C callback).
+    private final class Collector {
+        let dir: DiskNode
+        let dirPath: String
+        let fromRoot: Bool
+        var files = 0
+        var bytes: Int64 = 0
+        var subdirs: [(DiskNode, String)] = []
+        var hardLinked: [(UInt64, DiskNode)] = []
+        init(dir: DiskNode, dirPath: String, fromRoot: Bool) {
+            self.dir = dir; self.dirPath = dirPath; self.fromRoot = fromRoot
+        }
     }
 
-    private static func scanDir(_ url: URL, name: String, fromRoot: Bool, progress: ScanProgress) -> DiskNode {
-        let node = DiskNode(url: url, name: name, isDirectory: true, size: 0)
-        guard !progress.cancelled else { return node }
-        let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: []) else {
-            progress.unreadable()
-            return node
+    /// Folders waiting to be read, shared by the worker threads.
+    private final class WorkQueue: @unchecked Sendable {
+        let cond = NSCondition()
+        var pending: [(DiskNode, String)] = []
+        var busy = 0
+        /// Files with more than one hard link are counted once.
+        var seenLinks = Set<UInt64>()
+    }
+
+    static func scan(_ url: URL, progress: ScanProgress) -> DiskNode {
+        let rootPath = url.path
+        let name = url.lastPathComponent.isEmpty || rootPath == "/" ? (volumeName(url) ?? rootPath) : url.lastPathComponent
+        let root = DiskNode(name: name, isDirectory: true, size: 0, rootPath: rootPath)
+        let fromRoot = rootPath == "/"
+        let q = WorkQueue()
+        q.pending = [(root, rootPath)]
+
+        let threads = max(4, ProcessInfo.processInfo.activeProcessorCount)
+        DispatchQueue.concurrentPerform(iterations: threads) { _ in
+            worker(q, fromRoot: fromRoot, progress: progress)
         }
-        var total: Int64 = 0
-        var kids: [DiskNode] = []
-        kids.reserveCapacity(items.count)
-        for item in items {
-            if fromRoot && skipFromRoot.contains(item.path) { continue }
-            let v = try? item.resourceValues(forKeys: Set(keys))
-            if v?.isSymbolicLink == true { continue }
-            if v?.isDirectory == true {
-                let child = scanDir(item, name: item.lastPathComponent, fromRoot: fromRoot, progress: progress)
-                child.parent = node
-                total += child.size
-                kids.append(child)
-            } else {
-                let size = Int64(v?.totalFileAllocatedSize ?? v?.fileAllocatedSize ?? 0)
-                progress.add(bytes: size, path: item.path)
-                total += size
-                kids.append(DiskNode(url: item, name: item.lastPathComponent, isDirectory: false, size: size))
+        if !progress.cancelled { finish(root) }
+        return root
+    }
+
+    private static func volumeName(_ url: URL) -> String? {
+        try? url.resourceValues(forKeys: [.volumeNameKey]).volumeName
+    }
+
+    private static func worker(_ q: WorkQueue, fromRoot: Bool, progress: ScanProgress) {
+        let bufSize = 256 * 1024
+        let buf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 16)
+        defer { buf.deallocate() }
+        while true {
+            q.cond.lock()
+            while q.pending.isEmpty && q.busy > 0 { q.cond.wait() }
+            guard let (dir, dirPath) = q.pending.popLast(), !progress.cancelled else {
+                q.cond.broadcast()
+                q.cond.unlock()
+                return
             }
+            q.busy += 1
+            q.cond.unlock()
+
+            let c = Collector(dir: dir, dirPath: dirPath, fromRoot: fromRoot)
+            let ctx = Unmanaged.passUnretained(c).toOpaque()
+            let err = dirPath.withCString { lt_read_dir($0, ctx, entryCallback, buf, bufSize) }
+            if err != 0 && dir.children.isEmpty { progress.unreadable() }
+
+            q.cond.lock()
+            // Hard links: keep the size on the first copy seen, zero the rest.
+            for (id, node) in c.hardLinked {
+                if !q.seenLinks.insert(id).inserted { c.bytes -= node.size; node.size = 0 }
+            }
+            q.pending.append(contentsOf: c.subdirs)
+            q.busy -= 1
+            q.cond.broadcast()
+            q.cond.unlock()
+            progress.add(files: c.files, bytes: c.bytes)
         }
-        for k in kids { k.parent = node }
-        node.children = kids.sorted { $0.size > $1.size }
+    }
+
+    private static let entryCallback: lt_dirent_cb = { ctx, cName, kind, mountPoint, alloc, fileID, links in
+        guard let ctx, let cName else { return }
+        let c = Unmanaged<Collector>.fromOpaque(ctx).takeUnretainedValue()
+        let name = String(cString: cName)
+        if kind == Int32(LT_KIND_LINK) { return }
+        if kind == Int32(LT_KIND_DIR) {
+            if mountPoint != 0 { return } // another volume mounted inside this one
+            let path = c.dirPath == "/" ? "/" + name : c.dirPath + "/" + name
+            if c.fromRoot && skipFromRoot.contains(path) { return }
+            let node = DiskNode(name: name, isDirectory: true, size: 0)
+            node.parent = c.dir
+            c.dir.children.append(node)
+            c.subdirs.append((node, path))
+        } else {
+            if c.fromRoot && c.dirPath == "/private/var/vm" && name == "sleepimage" { return }
+            let node = DiskNode(name: name, isDirectory: false, size: alloc)
+            node.parent = c.dir
+            c.dir.children.append(node)
+            c.files += 1
+            c.bytes += alloc
+            if links > 1 { c.hardLinked.append((fileID, node)) }
+        }
+    }
+
+    /// Adds up folder sizes and sorts children, largest first.
+    private static func finish(_ node: DiskNode) {
+        var total: Int64 = 0
+        for child in node.children {
+            if child.isDirectory { finish(child) }
+            total += child.size
+        }
+        node.children.sort { $0.size > $1.size }
         node.size = total
-        return node
     }
 }
 
@@ -128,6 +207,9 @@ final class DiskModel: ObservableObject {
 
     private var progress: ScanProgress?
     private var timer: Timer?
+    /// The previous tree, kept alive one scan longer (nodes hold unowned parents).
+    private var retired: DiskNode?
+    @Published var lastScanSeconds: Double?
 
     func refreshVolumes() { volumes = DiskVolume.all() }
 
@@ -144,6 +226,7 @@ final class DiskModel: ObservableObject {
         let prog = ScanProgress()
         progress = prog
         scanning = true
+        if let r = root { retired = r }
         root = nil
         current = nil
         message = nil
@@ -153,8 +236,10 @@ final class DiskModel: ObservableObject {
                 DiskModel.shared.progressText = "\(s.files.formatted()) files · \(Fmt.bytes(s.bytes))"
             }
         }
+        let started = Date()
         Task.detached(priority: .userInitiated) {
             let tree = DiskScanner.scan(url, progress: prog)
+            let seconds = Date().timeIntervalSince(started)
             let s = prog.snapshot
             await MainActor.run {
                 let m = DiskModel.shared
@@ -165,8 +250,17 @@ final class DiskModel: ObservableObject {
                 m.root = tree
                 m.current = tree
                 m.unreadable = s.unreadable
+                m.lastScanSeconds = seconds
+                m.progressText = "\(s.files.formatted()) files · \(Fmt.bytes(s.bytes))"
             }
         }
+    }
+
+    func showAllDisks() {
+        retired = root
+        root = nil
+        current = nil
+        refreshVolumes()
     }
 
     func cancel() {
@@ -345,7 +439,7 @@ struct DiskSpaceView: View {
         .toolbar {
             ToolbarItemGroup {
                 if model.root != nil {
-                    Button { model.root = nil; model.current = nil; model.refreshVolumes() } label: {
+                    Button { model.showAllDisks() } label: {
                         Label("All Disks", systemImage: "internaldrive")
                     }
                     Button { if let r = model.root { model.scan(r.url) } } label: {

@@ -41,11 +41,27 @@ struct LittleToolsApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var debugPopup: NSPanel?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DiskScanBench.runIfRequested()
         AppSettings.shared.applyDockPolicy()
         // Background services that must run even when their page isn't open.
         ClipboardStore.shared.start()
         ShortcutManager.shared.registerAll()
+        if ProcessInfo.processInfo.environment["LT_DEBUG_POPUP"] != nil { showDebugPopup() }
+    }
+
+    /// CI: shows the menu bar popup's content in a normal panel, sized to fit
+    /// like the real popup, so it can be screenshotted.
+    private func showDebugPopup() {
+        let host = NSHostingController(rootView: MenuBarPopup().environmentObject(AppSettings.shared))
+        host.sizingOptions = .preferredContentSize
+        let panel = NSPanel(contentViewController: host)
+        panel.title = "Popup (debug)"
+        panel.setFrameOrigin(NSPoint(x: 40, y: 40))
+        panel.orderFrontRegardless()
+        debugPopup = panel
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

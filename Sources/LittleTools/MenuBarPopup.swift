@@ -5,6 +5,7 @@ import AppKit
 struct MenuBarPopup: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.openWindow) private var openWindow
+    @StateObject private var contentHeight = ViewState<CGFloat>(0)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -68,8 +69,17 @@ struct MenuBarPopup: View {
                         }
                     }
                     .padding(12)
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: PopupContentHeight.self, value: g.size.height)
+                    })
                 }
-                .frame(maxHeight: 560)
+                // The popup window sizes itself to its content, and a ScrollView has no
+                // height of its own there (it collapsed to nothing). Give it the content's
+                // height, up to 560 points.
+                .frame(height: min(max(contentHeight.value, 1), 560))
+                .onPreferenceChange(PopupContentHeight.self) { h in
+                    if abs(h - contentHeight.value) > 0.5 { contentHeight.value = h }
+                }
             }
         }
         .frame(width: 340)
@@ -81,6 +91,11 @@ struct MenuBarPopup: View {
         NSApp.activate(ignoringOtherApps: true)
         closePopup()
     }
+}
+
+private struct PopupContentHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// Closes the menu bar popup (its window is the key window while open).

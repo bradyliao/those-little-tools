@@ -2,6 +2,7 @@
 #define CSUPPORT_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 // ---- SMC (System Management Controller) ----
 // Returns 0 on success, non-zero on failure.
@@ -21,5 +22,14 @@ int smc_key_exists(const char *key);
 // ---- HID temperature sensors (Apple Silicon) ----
 // Fills up to `max` sensors. `names` is max * 64 chars. Returns count.
 int hid_read_temperatures(char *names, double *values, int max);
+
+// ---- Fast directory listing (getattrlistbulk) ----
+enum { LT_KIND_FILE = 0, LT_KIND_DIR = 1, LT_KIND_LINK = 2 };
+// Called once per entry. `mountPoint` is 1 for a directory that has another volume mounted on it.
+typedef void (*lt_dirent_cb)(void *ctx, const char *name, int kind, int mountPoint,
+                             int64_t allocSize, uint64_t fileID, uint32_t linkCount);
+// Lists one directory (not recursive). `buf` is scratch space (256 KB is plenty).
+// Returns 0, or the errno that stopped it (EACCES/EPERM when access is denied).
+int lt_read_dir(const char *path, void *ctx, lt_dirent_cb cb, void *buf, size_t bufsize);
 
 #endif

@@ -33,6 +33,20 @@ jobs:
             pkill -x LittleTools || true
             sleep 2
           done
+      - name: Menu bar popup screenshot
+        run: |
+          LT_DEBUG_POPUP=1 "build/Little Tools.app/Contents/MacOS/LittleTools" &
+          sleep 6
+          pgrep -x LittleTools >/dev/null || { echo "App exited with the debug popup"; exit 1; }
+          screencapture -x build/screenshots/popup.png || true
+          pkill -x LittleTools || true
+      - name: Disk scan benchmark
+        run: |
+          for dir in /Applications /usr; do
+            echo "== $dir"
+            LT_BENCH_SCAN="$dir" "build/Little Tools.app/Contents/MacOS/LittleTools"
+            /usr/bin/time -p du -sk "$dir" 2>&1 | tail -4
+          done
       - name: Zip app
         run: cd build && ditto -c -k --keepParent "Little Tools.app" "Little-Tools.zip"
       - uses: actions/upload-artifact@v4
