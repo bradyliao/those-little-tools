@@ -13,7 +13,7 @@ A sidebar of tools, plus one menu bar icon whose popup shows the tools you pick.
 | **Clean Drives** | Runs `dot_clean` on external drives, optionally removes `.DS_Store`, ejects | `/usr/sbin/dot_clean` |
 | **Speed Test** | Download, upload, responsiveness; history | `/usr/bin/networkquality` |
 | **Disk Space** | Interactive sunburst of what uses space; reveal or move to Trash | `FileManager` |
-| **Shortcuts** | ⌘G searches Google for the selected text in any app; add more search shortcuts | Carbon hot keys + Accessibility |
+| **Shortcuts** | ⌘G searches Google for the selected text in any app; ⌃⌥⌘V opens the Finder selection in Visual Studio Code; add more search or open-in-app shortcuts | Carbon hot keys + Accessibility + AppleScript (Finder) |
 
 Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md). The plan is in [PLAN.md](PLAN.md).
 
@@ -36,7 +36,7 @@ Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md)
 
 | Feature | Needs | Where to allow |
 |---|---|---|
-| **Shortcuts** | Accessibility | System Settings › Privacy & Security › Accessibility |
+| **Shortcuts** | Accessibility; Automation › Finder (asked the first time you open the Finder selection in an app) | System Settings › Privacy & Security › Accessibility / Automation |
 | **Disk Space** (all folders) | Full Disk Access | System Settings › Privacy & Security › Full Disk Access |
 | **Fans, Battery** | The root helper | **Install Helper…** button on either page (asks for your password once) |
 
