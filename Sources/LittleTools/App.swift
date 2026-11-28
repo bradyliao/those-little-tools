@@ -59,7 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.sizingOptions = .preferredContentSize
         let panel = NSPanel(contentViewController: host)
         panel.title = "Popup (debug)"
-        panel.setFrameOrigin(NSPoint(x: 40, y: 40))
+        panel.level = .floating
+        if let screen = NSScreen.main?.visibleFrame {
+            panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - panel.frame.width - 20, y: screen.maxY - 10))
+        }
         panel.orderFrontRegardless()
         debugPopup = panel
     }
