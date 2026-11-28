@@ -36,12 +36,14 @@ final class DotCleaner: ObservableObject {
     func refresh() {
         let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsInternalKey, .volumeIsRootFileSystemKey,
                                       .volumeLocalizedFormatDescriptionKey, .volumeTotalCapacityKey,
-                                      .volumeAvailableCapacityKey, .volumeIsBrowsableKey]
+                                      .volumeAvailableCapacityKey, .volumeIsBrowsableKey, .volumeIsReadOnlyKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         volumes = urls.compactMap { url in
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
             if v.volumeIsRootFileSystem == true || v.volumeIsInternal == true { return nil }
             if v.volumeIsBrowsable == false { return nil }
+            // Read-only volumes can't be cleaned (this also hides macOS's own Cryptex volumes).
+            if v.volumeIsReadOnly == true { return nil }
             guard url.path.hasPrefix("/Volumes/") else { return nil }
             return ExternalVolume(url: url, name: v.volumeName ?? url.lastPathComponent,
                                   format: v.volumeLocalizedFormatDescription ?? "",

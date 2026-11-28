@@ -184,10 +184,13 @@ struct DiskVolume: Identifiable, Hashable {
     let free: Int64
 
     static func all() -> [DiskVolume] {
-        let keys: [URLResourceKey] = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
+        let keys: [URLResourceKey] = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeIsReadOnlyKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         return urls.compactMap { u in
             guard let v = try? u.resourceValues(forKeys: Set(keys)), let total = v.volumeTotalCapacity, total > 0 else { return nil }
+            // Hide macOS's small read-only system volumes (Cryptexes) that show up as mounted disks.
+            let name = v.volumeName ?? u.lastPathComponent
+            if name.contains("Cryptex") || (v.volumeIsReadOnly == true && total < 1_000_000_000) { return nil }
             let free = v.volumeAvailableCapacityForImportantUsage ?? Int64(v.volumeAvailableCapacity ?? 0)
             return DiskVolume(url: u, name: v.volumeName ?? u.path, total: Int64(total), free: free)
         }
