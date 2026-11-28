@@ -15,9 +15,22 @@ jobs:
         run: swift --version
       - name: Build app
         run: scripts/build.sh
+      - name: Launch smoke test
+        run: |
+          open "build/Little Tools.app"
+          sleep 8
+          pgrep -x LittleTools >/dev/null && echo "App is running" || { echo "App exited at launch"; exit 1; }
+          screencapture -x build/screenshot.png || true
+          pkill -x LittleTools || true
       - name: Zip app
         run: cd build && ditto -c -k --keepParent "Little Tools.app" "Little-Tools.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Little-Tools
           path: build/Little-Tools.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: build/screenshot.png
+          if-no-files-found: ignore

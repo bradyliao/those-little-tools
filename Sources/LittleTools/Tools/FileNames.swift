@@ -126,30 +126,7 @@ final class FileNameChecker: ObservableObject {
         scannedCount = 0
         let deep = includeSubfolders
         Task.detached(priority: .userInitiated) {
-            var found: [NameRow] = []
-            var count = 0
-            let fm = FileManager.default
-            let base = url.standardizedFileURL.path
-            let opts: FileManager.DirectoryEnumerationOptions = deep ? [] : [.skipsSubdirectoryDescendants]
-            if let e = fm.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: opts) {
-                for case let item as URL in e {
-                    count += 1
-                    let name = item.lastPathComponent
-                    let problems = FileNameRules.problems(name)
-                    guard !problems.isEmpty else { continue }
-                    let parent = item.deletingLastPathComponent().standardizedFileURL.path
-                    var rel = parent.hasPrefix(base) ? String(parent.dropFirst(base.count)) : parent
-                    if rel.hasPrefix("/") { rel.removeFirst() }
-                    found.append(NameRow(
-                        url: item,
-                        relativeFolder: rel.isEmpty ? "—" : rel,
-                        depth: item.pathComponents.count,
-                        problems: problems,
-                        newName: FileNameRules.suggestion(name)
-                    ))
-                }
-            }
-            let total = count
+            let (found, total) = FileNameChecker.collect(url, deep: deep)
             await MainActor.run {
                 self.rows = found
                 self.scannedCount = total
@@ -159,6 +136,34 @@ final class FileNameChecker: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Walks the folder and returns the rows with problem names, plus the number of items checked.
+    nonisolated static func collect(_ url: URL, deep: Bool) -> ([NameRow], Int) {
+        var found: [NameRow] = []
+        var count = 0
+        let base = url.standardizedFileURL.path
+        let opts: FileManager.DirectoryEnumerationOptions = deep ? [] : [.skipsSubdirectoryDescendants]
+        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: opts) else {
+            return ([], 0)
+        }
+        for case let item as URL in e {
+            count += 1
+            let name = item.lastPathComponent
+            let problems = FileNameRules.problems(name)
+            guard !problems.isEmpty else { continue }
+            let parent = item.deletingLastPathComponent().standardizedFileURL.path
+            var rel = parent.hasPrefix(base) ? String(parent.dropFirst(base.count)) : parent
+            if rel.hasPrefix("/") { rel.removeFirst() }
+            found.append(NameRow(
+                url: item,
+                relativeFolder: rel.isEmpty ? "—" : rel,
+                depth: item.pathComponents.count,
+                problems: problems,
+                newName: FileNameRules.suggestion(name)
+            ))
+        }
+        return (found, count)
     }
 
     /// Renames every changed row. Deepest paths first so folder renames don't break child paths.
