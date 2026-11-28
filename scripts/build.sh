@@ -71,8 +71,8 @@ if [ "${LT_ADHOC:-}" != "1" ]; then
 fi
 KC_ARGS=()
 [ "$SIGN" != "-" ] && KC_ARGS=(--keychain "$KEYCHAIN")
-codesign --force --sign "$SIGN" "${KC_ARGS[@]}" "$APP/Contents/MacOS/LittleToolsHelper"
-codesign --force --sign "$SIGN" "${KC_ARGS[@]}" "$APP"
+codesign --force --sign "$SIGN" ${KC_ARGS[@]+"${KC_ARGS[@]}"} "$APP/Contents/MacOS/LittleToolsHelper"
+codesign --force --sign "$SIGN" ${KC_ARGS[@]+"${KC_ARGS[@]}"} "$APP"
 if [ "$SIGN" = "-" ]; then echo "Signed: ad-hoc"; else echo "Signed: $IDENTITY_NAME"; fi
 echo "Built: $APP"
 
