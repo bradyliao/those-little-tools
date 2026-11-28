@@ -310,8 +310,8 @@ struct SunburstView: View {
 
 struct DiskSpaceView: View {
     @ObservedObject private var model = DiskModel.shared
-    @State private var hovered: DiskNode?
-    @State private var trashTarget: DiskNode?
+    @StateObject private var hovered = ViewState<DiskNode?>(nil)
+    @StateObject private var trashTarget = ViewState<DiskNode?>(nil)
 
     var body: some View {
         Group {
@@ -328,7 +328,7 @@ struct DiskSpaceView: View {
                     breadcrumb(current)
                     Divider()
                     HSplitView {
-                        SunburstView(center: current, hovered: $hovered,
+                        SunburstView(center: current, hovered: $hovered.value,
                                      onSelect: { n in
                                          if n.isDirectory { model.current = n } else { NSWorkspace.shared.activateFileViewerSelecting([n.url]) }
                                      },
@@ -357,9 +357,9 @@ struct DiskSpaceView: View {
                     .disabled(model.scanning)
             }
         }
-        .confirmationDialog("Move “\(trashTarget?.name ?? "")” to the Trash?",
-                            isPresented: Binding(get: { trashTarget != nil }, set: { if !$0 { trashTarget = nil } }),
-                            presenting: trashTarget) { n in
+        .confirmationDialog("Move “\(trashTarget.value?.name ?? "")” to the Trash?",
+                            isPresented: Binding(get: { trashTarget.value != nil }, set: { if !$0 { trashTarget.value = nil } }),
+                            presenting: trashTarget.value) { n in
             Button("Move to Trash", role: .destructive) { model.moveToTrash(n) }
             Button("Cancel", role: .cancel) {}
         } message: { n in
@@ -442,12 +442,12 @@ struct DiskSpaceView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { if child.isDirectory { model.current = child } }
-                .onHover { inside in hovered = inside ? child : nil }
+                .onHover { inside in hovered.value = inside ? child : nil }
                 .contextMenu {
                     if child.isDirectory { Button("Open") { model.current = child } }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([child.url]) }
                     Divider()
-                    Button("Move to Trash…", role: .destructive) { trashTarget = child }
+                    Button("Move to Trash…", role: .destructive) { trashTarget.value = child }
                 }
             }
         }
@@ -455,11 +455,11 @@ struct DiskSpaceView: View {
 }
 
 struct DiskCompact: View {
-    @State private var volumes = DiskVolume.all()
+    @StateObject private var volumes = ViewState<[DiskVolume]>(DiskVolume.all())
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(volumes) { v in
+            ForEach(volumes.value) { v in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(v.name).lineLimit(1)
@@ -471,6 +471,6 @@ struct DiskCompact: View {
                 }
             }
         }
-        .onAppear { volumes = DiskVolume.all() }
+        .onAppear { volumes.value = DiskVolume.all() }
     }
 }

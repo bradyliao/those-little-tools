@@ -104,7 +104,7 @@ final class DotCleaner: ObservableObject {
 
 struct DotCleanView: View {
     @StateObject private var model = DotCleaner.shared
-    @State private var confirm: ExternalVolume?
+    @StateObject private var confirm = ViewState<ExternalVolume?>(nil)
 
     var body: some View {
         Form {
@@ -121,25 +121,7 @@ struct DotCleanView: View {
                     Text("No external drives connected.").foregroundStyle(.secondary)
                 }
                 ForEach(model.volumes) { vol in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Image(systemName: "externaldrive.fill").foregroundStyle(.secondary).accessibilityHidden(true)
-                            VStack(alignment: .leading) {
-                                Text(vol.name)
-                                Text("\(vol.format) · \(Fmt.bytes(vol.free)) free of \(Fmt.bytes(vol.total))")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if model.running == vol.id {
-                                ProgressView().controlSize(.small)
-                                Text("Cleaning…").foregroundStyle(.secondary)
-                            } else {
-                                Button("Clean…") { confirm = vol }
-                                    .disabled(model.running != nil)
-                            }
-                        }
-                        if let r = model.results[vol.id] { InlineMessage(kind: r.0, text: r.1) }
-                    }
+                    VolumeRow(vol: vol, model: model) { confirm.value = vol }
                 }
             }
         }
@@ -147,15 +129,56 @@ struct DotCleanView: View {
         .toolbar {
             Button { model.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
         }
-        .confirmationDialog("Clean “\(confirm?.name ?? "")”?",
-                            isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
-                            presenting: confirm) { vol in
+        .confirmationDialog("Clean “\(confirm.value?.name ?? "")”?",
+                            isPresented: Binding(get: { confirm.value != nil }, set: { if !$0 { confirm.value = nil } }),
+                            presenting: confirm.value) { vol in
             Button("Clean") { model.clean(vol) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text(model.removeDSStore
                  ? "Removes ._ and .DS_Store files from the whole drive. Finder folder view settings on this drive reset."
                  : "Removes ._ files from the whole drive.")
+        }
+    }
+}
+
+/// One external drive on the Clean Drives page.
+struct VolumeRow: View {
+    let vol: ExternalVolume
+    @ObservedObject var model: DotCleaner
+    let onClean: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: "externaldrive.fill")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(vol.name)
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                status
+            }
+            if let r = model.results[vol.id] { InlineMessage(kind: r.0, text: r.1) }
+        }
+    }
+
+    private var detail: String {
+        let free = Fmt.bytes(vol.free)
+        let total = Fmt.bytes(vol.total)
+        return "\(vol.format) · \(free) free of \(total)"
+    }
+
+    @ViewBuilder private var status: some View {
+        let isRunning: Bool = model.running == vol.id
+        if isRunning {
+            ProgressView().controlSize(.small)
+            Text("Cleaning…").foregroundStyle(.secondary)
+        } else {
+            Button("Clean…", action: onClean)
+                .disabled(model.running != nil)
         }
     }
 }

@@ -82,7 +82,7 @@ struct TempBadge: View {
 struct ThermalsView: View {
     @ObservedObject private var monitor = ThermalMonitor.shared
     @ObservedObject private var helper = HelperClient.shared
-    @State private var targets: [Int: Double] = [:]
+    @StateObject private var targets = ViewState<[Int: Double]>([:])
 
     var body: some View {
         Form {
@@ -158,7 +158,7 @@ struct ThermalsView: View {
                 set: { manual in
                     Task {
                         if manual {
-                            let rpm = targets[fan.id] ?? max(fan.minimum, fan.current)
+                            let rpm = targets.value[fan.id] ?? max(fan.minimum, fan.current)
                             await helper.send(.init(cmd: .setFan, fan: fan.id, rpm: rpm))
                         } else {
                             await helper.send(.init(cmd: .setFanAuto, fan: fan.id))
@@ -173,13 +173,13 @@ struct ThermalsView: View {
             .disabled(helper.state != .running || fan.maximum <= fan.minimum)
 
             if isManual {
-                let value = targets[fan.id] ?? manualFans[String(fan.id)] ?? fan.minimum
+                let value = targets.value[fan.id] ?? manualFans[String(fan.id)] ?? fan.minimum
                 HStack {
                     Text("\(Int(fan.minimum))").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    Slider(value: Binding(get: { value }, set: { targets[fan.id] = $0 }),
+                    Slider(value: Binding(get: { value }, set: { targets.value[fan.id] = $0 }),
                            in: fan.minimum...max(fan.minimum + 1, fan.maximum), step: 100,
                            onEditingChanged: { editing in
-                        if !editing, let rpm = targets[fan.id] {
+                        if !editing, let rpm = targets.value[fan.id] {
                             Task { await helper.send(.init(cmd: .setFan, fan: fan.id, rpm: rpm)) }
                         }
                     })

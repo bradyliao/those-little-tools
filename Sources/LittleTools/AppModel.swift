@@ -121,3 +121,13 @@ enum Fmt {
         return String(format: "%.0f kbps", bps / 1_000)
     }
 }
+
+/// Per-view state, used instead of SwiftUI's `@State`.
+/// In newer SDKs `@State` is a macro whose plugin ships only with Xcode, so it
+/// doesn't build with just the Command Line Tools. Use it with `@StateObject`:
+///     @StateObject private var query = ViewState<String>("")
+///     TextField("Search", text: $query.value)
+final class ViewState<Value>: ObservableObject {
+    @Published var value: Value
+    init(_ value: Value) { self.value = value }
+}

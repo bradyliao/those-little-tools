@@ -21,7 +21,7 @@ Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md)
 
 ## Build
 
-**Requirements:** macOS 13 or later, Apple Silicon. Xcode 16+ or the Command Line Tools with Swift 6 (`swift --version`).
+**Requirements:** macOS 13 or later, Apple Silicon. Xcode 16+ **or** just the Command Line Tools with Swift 6 (`swift --version`). The code avoids `@State` so it builds without Xcode (see `ViewState` in `AppModel.swift`).
 
 1. **Clone:** `git clone https://github.com/bradyliao/those-little-tools.git`
 2. **Build:** `scripts/build.sh` → `build/Little Tools.app`

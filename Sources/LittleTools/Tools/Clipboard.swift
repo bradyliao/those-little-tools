@@ -245,12 +245,12 @@ struct ClipRow: View {
 
 struct ClipboardView: View {
     @ObservedObject private var store = ClipboardStore.shared
-    @State private var query = ""
-    @State private var selection: ClipItem.ID?
-    @State private var copiedID: ClipItem.ID?
+    @StateObject private var query = ViewState<String>("")
+    @StateObject private var selection = ViewState<ClipItem.ID?>(nil)
+    @StateObject private var copiedID = ViewState<ClipItem.ID?>(nil)
 
     var body: some View {
-        let list = store.filtered(query)
+        let list = store.filtered(query.value)
         VStack(spacing: 0) {
             if store.paused {
                 InlineMessage(kind: .warning, text: "Recording is paused. New copies aren't saved.")
@@ -261,10 +261,10 @@ struct ClipboardView: View {
                 EmptyState(symbol: "doc.on.clipboard", title: "No Clipboard History Yet",
                            message: "Copy something in any app and it shows up here. Double-click an item to copy it again.") {}
             } else {
-                List(list, selection: $selection) { item in
+                List(list, selection: $selection.value) { item in
                     HStack {
                         ClipRow(item: item)
-                        if copiedID == item.id {
+                        if copiedID.value == item.id {
                             Text("Copied").font(.caption).foregroundStyle(.secondary)
                         }
                         Button { copy(item) } label: { Image(systemName: "doc.on.doc") }
@@ -280,11 +280,11 @@ struct ClipboardView: View {
                     .onTapGesture(count: 2) { copy(item) }
                 }
                 .onDeleteCommand {
-                    if let id = selection, let it = store.items.first(where: { $0.id == id }) { store.delete(it) }
+                    if let id = selection.value, let it = store.items.first(where: { $0.id == id }) { store.delete(it) }
                 }
             }
         }
-        .searchable(text: $query, placement: .toolbar, prompt: "Search clipboard")
+        .searchable(text: $query.value, placement: .toolbar, prompt: "Search clipboard")
         .toolbar {
             ToolbarItemGroup {
                 Toggle(isOn: $store.paused) { Label("Pause", systemImage: "pause.circle") }
@@ -311,20 +311,20 @@ struct ClipboardView: View {
 
     private func copy(_ item: ClipItem) {
         store.copy(item)
-        copiedID = item.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if copiedID == item.id { copiedID = nil } }
+        copiedID.value = item.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if copiedID.value == item.id { copiedID.value = nil } }
     }
 }
 
 struct ClipboardCompact: View {
     @ObservedObject private var store = ClipboardStore.shared
-    @State private var query = ""
+    @StateObject private var query = ViewState<String>("")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Search", text: $query)
+            TextField("Search", text: $query.value)
                 .textFieldStyle(.roundedBorder)
-            let list = Array(store.filtered(query).prefix(12))
+            let list = Array(store.filtered(query.value).prefix(12))
             if list.isEmpty {
                 Text(store.items.isEmpty ? "Nothing copied yet." : "No matches.")
                     .foregroundStyle(.secondary)

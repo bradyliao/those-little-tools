@@ -218,26 +218,26 @@ enum SelectionGrabber {
 /// Click, then press the new key combination.
 struct ShortcutRecorder: View {
     @Binding var binding: ShortcutBinding
-    @State private var recording = false
-    @State private var monitor: Any?
+    @StateObject private var recording = ViewState<Bool>(false)
+    @StateObject private var monitor = ViewState<Any?>(nil)
 
     var body: some View {
         Button {
-            recording ? stop() : start()
+            recording.value ? stop() : start()
         } label: {
-            Text(recording ? "Press keys…" : binding.display)
+            Text(recording.value ? "Press keys…" : binding.display)
                 .monospaced()
                 .frame(minWidth: 90)
         }
-        .help(recording ? "Press a key combination with ⌘, ⌥ or ⌃. Esc cancels." : "Click to change the shortcut")
-        .accessibilityLabel(recording ? "Recording shortcut" : "Shortcut \(binding.display). Click to change.")
+        .help(recording.value ? "Press a key combination with ⌘, ⌥ or ⌃. Esc cancels." : "Click to change the shortcut")
+        .accessibilityLabel(recording.value ? "Recording shortcut" : "Shortcut \(binding.display). Click to change.")
         .onDisappear { stop() }
     }
 
     private func start() {
-        recording = true
+        recording.value = true
         ShortcutManager.shared.unregisterAll()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        monitor.value = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == UInt16(kVK_Escape) { stop(); return nil }
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
             // Require ⌘, ⌥ or ⌃ so a plain letter isn't taken over everywhere.
@@ -251,10 +251,10 @@ struct ShortcutRecorder: View {
     }
 
     private func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        if recording {
-            recording = false
+        if let active = monitor.value { NSEvent.removeMonitor(active) }
+        monitor.value = nil
+        if recording.value {
+            recording.value = false
             ShortcutManager.shared.registerAll()
         }
     }

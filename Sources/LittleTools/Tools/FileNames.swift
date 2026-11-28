@@ -219,8 +219,8 @@ final class FileNameChecker: ObservableObject {
 
 struct FileNamesView: View {
     @StateObject private var model = FileNameChecker.shared
-    @State private var confirmRename = false
-    @State private var dropTargeted = false
+    @StateObject private var confirmRename = ViewState<Bool>(false)
+    @StateObject private var dropTargeted = ViewState<Bool>(false)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -245,7 +245,7 @@ struct FileNamesView: View {
                 }
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted.value) { providers in
             guard let p = providers.first else { return false }
             _ = p.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
@@ -257,7 +257,7 @@ struct FileNamesView: View {
             return true
         }
         .overlay {
-            if dropTargeted {
+            if dropTargeted.value {
                 RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 3).padding(4)
             }
         }
@@ -271,7 +271,7 @@ struct FileNamesView: View {
                     .disabled(model.lastRenames.isEmpty)
                     .help("Put the last renamed items back")
                 Button {
-                    confirmRename = true
+                    confirmRename.value = true
                 } label: {
                     Label("Rename \(model.changeCount) Item\(model.changeCount == 1 ? "" : "s")", systemImage: "pencil")
                         .labelStyle(.titleAndIcon)
@@ -281,7 +281,7 @@ struct FileNamesView: View {
             }
         }
         .confirmationDialog("Rename \(model.changeCount) item\(model.changeCount == 1 ? "" : "s")?",
-                            isPresented: $confirmRename) {
+                            isPresented: $confirmRename.value) {
             Button("Rename") { model.renameAll() }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -16,8 +16,8 @@ struct SettingsView: View {
 
 struct GeneralSettings: View {
     @EnvironmentObject var settings: AppSettings
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    @StateObject private var launchAtLogin = ViewState<Bool>(SMAppService.mainApp.status == .enabled)
+    @StateObject private var loginError = ViewState<String?>(nil)
 
     var body: some View {
         Form {
@@ -27,16 +27,16 @@ struct GeneralSettings: View {
             if !settings.showMenuBarIcon && !settings.showDockIcon {
                 InlineMessage(kind: .warning, text: "Turn on the menu bar or Dock icon so you can reach the app.")
             }
-            Toggle("Open at login", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { on in
+            Toggle("Open at login", isOn: $launchAtLogin.value)
+                .onChange(of: launchAtLogin.value) { on in
                     do {
                         if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        loginError = nil
+                        loginError.value = nil
                     } catch {
-                        loginError = "Couldn't change login item: \(error.localizedDescription). Move the app to Applications and try again."
+                        loginError.value = "Couldn't change login item: \(error.localizedDescription). Move the app to Applications and try again."
                     }
                 }
-            if let loginError { InlineMessage(kind: .error, text: loginError) }
+            if let message = loginError.value { InlineMessage(kind: .error, text: message) }
         }
         .formStyle(.grouped)
         .frame(height: 220)

@@ -11,6 +11,11 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: No @State (needs Xcode-only macro plugin in newer SDKs)
+        run: |
+          if grep -rn "@State " Sources | grep -v StateObject; then
+            echo "Use ViewState with @StateObject instead of @State (see AppModel.swift)."; exit 1
+          fi
       - name: Swift version
         run: swift --version
       - name: Build app
@@ -40,3 +45,14 @@ jobs:
           name: screenshots
           path: build/screenshots
           if-no-files-found: ignore
+
+  build-command-line-tools:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the Command Line Tools only (no Xcode)
+        env:
+          DEVELOPER_DIR: /Library/Developer/CommandLineTools
+        run: |
+          swift --version
+          swift build -c release
