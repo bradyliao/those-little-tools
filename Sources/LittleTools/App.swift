@@ -60,11 +60,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = NSPanel(contentViewController: host)
         panel.title = "Popup (debug)"
         panel.level = .floating
+        panel.hidesOnDeactivate = false
         if let screen = NSScreen.main?.visibleFrame {
             panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - panel.frame.width - 20, y: screen.maxY - 10))
         }
         panel.orderFrontRegardless()
         debugPopup = panel
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            print("debug popup content size: \(host.view.fittingSize), panel frame: \(panel.frame)")
+            fflush(stdout)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
