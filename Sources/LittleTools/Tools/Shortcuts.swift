@@ -302,9 +302,11 @@ struct ShortcutsView: View {
                         HStack {
                             Toggle("On", isOn: $b.enabled).labelsHidden()
                                 .accessibilityLabel("Turn \(b.name) on or off")
-                            TextField("Name", text: $b.name)
+                            TextField("Name", text: $b.name, prompt: Text("Name"))
+                                .labelsHidden()
                                 .textFieldStyle(.plain)
                                 .font(.headline)
+                                .accessibilityLabel("Shortcut name")
                             Spacer()
                             ShortcutRecorder(binding: $b)
                             Button {
@@ -313,9 +315,12 @@ struct ShortcutsView: View {
                                 .buttonStyle(.borderless)
                                 .accessibilityLabel("Delete \(b.name)")
                         }
-                        TextField("Web address, with %s for the selected text", text: $b.urlTemplate)
+                        TextField("Web address", text: $b.urlTemplate,
+                                  prompt: Text("Web address, with %s for the selected text"))
+                            .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .font(.callout.monospaced())
+                            .accessibilityLabel("Web address for \(b.name)")
                         if manager.failed.contains(b.id) {
                             InlineMessage(kind: .warning, text: "\(b.display) is already used by macOS or another app. Choose another shortcut.")
                         } else if b.modifiers == UInt32(cmdKey) && b.keyCode == UInt32(kVK_ANSI_G) {

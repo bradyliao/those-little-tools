@@ -88,29 +88,32 @@ struct BatteryView: View {
 
     private var statusSection: some View {
         Section {
-            HStack(alignment: .center, spacing: 16) {
-                let pct = helper.status?.batteryPercent ?? local.percent
-                BatteryGlyph(percent: pct, charging: helper.status?.charging ?? local.charging)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(pct)%")
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                    Text(helper.status?.state ?? (local.pluggedIn ? "Plugged in" : "On battery"))
-                        .foregroundStyle(.secondary)
+            if !local.hasBattery && helper.status == nil {
+                LabeledContent("Battery") {
+                    Text("This Mac has no battery").foregroundStyle(.secondary)
                 }
-                Spacer()
-                if let s = helper.status {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(s.pluggedIn ? "Charger connected" : "Charger not connected")
-                        Text(s.adapterDisabled ? "Running from battery" : s.chargingInhibited ? "Charging paused" : s.charging ? "Charging" : "Not charging")
+            } else {
+                HStack(alignment: .center, spacing: 16) {
+                    let pct = helper.status?.batteryPercent ?? local.percent
+                    BatteryGlyph(percent: pct, charging: helper.status?.charging ?? local.charging)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(pct)%")
+                            .font(.system(size: 28, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text(helper.status?.state ?? (local.pluggedIn ? "Plugged in" : "On battery"))
                             .foregroundStyle(.secondary)
                     }
-                    .font(.callout)
+                    Spacer()
+                    if let s = helper.status {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(s.pluggedIn ? "Charger connected" : "Charger not connected")
+                            Text(s.adapterDisabled ? "Running from battery" : s.chargingInhibited ? "Charging paused" : s.charging ? "Charging" : "Not charging")
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.callout)
+                    }
                 }
-            }
-            .padding(.vertical, 4)
-            if !local.hasBattery {
-                InlineMessage(kind: .info, text: "This Mac has no battery.")
+                .padding(.vertical, 4)
             }
             if let e = helper.status?.lastError { InlineMessage(kind: .warning, text: e) }
         }
@@ -159,13 +162,17 @@ struct BatteryCompact: View {
     var body: some View {
         HStack {
             let pct = helper.status?.batteryPercent ?? local.percent
-            BatteryGlyph(percent: pct, charging: helper.status?.charging ?? local.charging, size: 18)
-            Text("\(pct)%").monospacedDigit()
-            Spacer()
-            Text(helper.status?.state ?? (helper.state == .running ? "" : "Limit not active"))
-                .foregroundStyle(.secondary)
-                .font(.callout)
-                .lineLimit(1)
+            if !local.hasBattery && helper.status == nil {
+                Text("No battery").foregroundStyle(.secondary)
+            } else {
+                BatteryGlyph(percent: pct, charging: helper.status?.charging ?? local.charging, size: 18)
+                Text("\(pct)%").monospacedDigit()
+                Spacer()
+                Text(helper.status?.state ?? (helper.state == .running ? "" : "Limit not active"))
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .lineLimit(1)
+            }
         }
         .onAppear { helper.watch(true); local = BatteryReader.read() }
         .onDisappear { helper.watch(false) }

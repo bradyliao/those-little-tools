@@ -8,7 +8,7 @@ final class HelperClient: ObservableObject {
 
     enum State: Equatable { case unknown, notInstalled, notResponding, running, outdated }
 
-    @Published var state: State = .unknown
+    @Published var state: State = FileManager.default.fileExists(atPath: HelperInfo.installedBinary) ? .unknown : .notInstalled
     @Published var status: HelperStatus?
     @Published var lastError: String?
     @Published var installing = false
