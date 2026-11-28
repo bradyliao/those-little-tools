@@ -3,7 +3,7 @@ import AppKit
 
 /// Every tool in the sidebar.
 enum ToolID: String, CaseIterable, Identifiable, Codable {
-    case menuBar, fileNames, thermals, battery, clipboard, dotClean, network, disk, shortcuts
+    case menuBar, fileNames, thermals, battery, displays, clipboard, dotClean, network, disk, shortcuts
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum ToolID: String, CaseIterable, Identifiable, Codable {
         case .fileNames: return "File Names"
         case .thermals: return "Temps & Fans"
         case .battery: return "Battery"
+        case .displays: return "Displays"
         case .clipboard: return "Clipboard"
         case .dotClean: return "Clean Drives"
         case .network: return "Speed Test"
@@ -27,6 +28,7 @@ enum ToolID: String, CaseIterable, Identifiable, Codable {
         case .fileNames: return "textformat"
         case .thermals: return "thermometer.medium"
         case .battery: return "battery.100"
+        case .displays: return "sun.max"
         case .clipboard: return "doc.on.clipboard"
         case .dotClean: return "externaldrive"
         case .network: return "speedometer"

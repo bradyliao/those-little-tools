@@ -23,7 +23,7 @@ jobs:
       - name: Launch smoke test (every page)
         run: |
           mkdir -p build/screenshots
-          for page in menuBar fileNames thermals battery clipboard dotClean network disk shortcuts; do
+          for page in menuBar fileNames thermals battery displays clipboard dotClean network disk shortcuts; do
             defaults write local.littletools.app selectedTool -string "$page"
             open "build/Little Tools.app"
             sleep 6
