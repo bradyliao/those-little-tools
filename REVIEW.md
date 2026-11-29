@@ -366,3 +366,34 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 - **Menu:** the same actions are in the menu bar popup and the Tools menu.
 - **Needs:** Accessibility, which the app already has.
 - **Note:** macOS 15+ already has basic tiling (drag to the edges, Fn-⌃ + arrows). Little Tools adds thirds, quarters by keyboard, custom shortcuts and next-display, and can turn off macOS's version so the two don't fight.
+
+## Brady's decisions, round 3 (2026-11-29)
+
+- **Clipboard:** confirmed. In the popup, Return pastes into the app you were in. Clicking an item copies it, and Brady pastes it himself.
+- **Window tiling:** moved to the next build.
+- **New tool: file shelf (reference: Yoink).** Next build, together with window tiling. Draft spec below.
+
+### File shelf: draft spec (reference: Yoink)
+
+**Where it lives**
+- A slim shelf on the **left edge** of the screen. It slides out only while you're dragging a file and the pointer nears that edge. Otherwise it stays hidden, with an optional thin handle.
+
+**Park**
+- Drop files or folders (from Finder or any app) onto the shelf to park them.
+- The shelf keeps a **reference**, not a copy, so nothing is duplicated on disk.
+- Items stay parked after restarts.
+- Dropped text, links and images that don't exist as files are saved as small files in the app's own folder.
+
+**Take out**
+- Drag an item off the shelf to any folder or app.
+- It **leaves the shelf** once dropped. Holding ⌥ keeps it on the shelf.
+
+**Manage**
+- Each item shows a thumbnail and its name. Hover shows the full path.
+- Right-click offers Show in Finder, Quick Look and Remove.
+- A Clear button empties the shelf.
+- **Stacks:** several files dropped together stay as one stack that you can drag out together or expand.
+
+**Options**
+- Which edge (default: left).
+- Show the shelf only while dragging, or always show the handle.
