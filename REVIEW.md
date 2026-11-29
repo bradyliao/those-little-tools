@@ -298,3 +298,71 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 **Open questions**
 - Which monitors do you use, and how are they connected (USB-C, HDMI, a dock)?
 - Should the brightness keys control the display under the pointer, or all displays?
+
+## Brady's decisions, round 2 (2026-11-29)
+
+**Settings (X1)**
+- The Settings window holds only app-wide settings: General (launch at login, Dock icon) and Permissions.
+- Menu Bar and Shortcuts keep their own pages, and each tool's settings stay on its page.
+
+**Popup hotkey (X2)**
+- Not wanted. **Next round:** a Launchpad-style app launcher.
+
+**Speed Test**
+- Show **ping**.
+- Show **which server** the test uses, and its location.
+
+**Clean Drives**
+- No auto-clean. The existing "Eject the drive when done" switch covers Clean & Eject.
+
+**File Names**
+- Rename preview: skip.
+
+**New tool: window tiling (reference: Magnet)**
+- Spec below, to confirm.
+
+### Clipboard: final spec
+
+- **Duplicates:** ignore a copy only when it's the same as the previous copy. This applies to text, images and files.
+- **History size:** up to 50 items. Pinned items are extra.
+- **Click an item:** it becomes the current clipboard and you paste it yourself. This is the main way Brady uses it, and it's how it works today.
+- **Popup keyboard:** type to search, **↑ / ↓** to move, **Return** pastes into the app you were in.
+- **Hover:** shows a preview of long text or images.
+- **Kept from the draft:** password-manager types are skipped, the ignore list, Pause, and storage only on this Mac.
+- **Dropped:** ⌥/⇧Return variants, ⌘1–9, filters.
+
+### Displays: final spec
+
+- **Feels like Apple's own controls:** same 16 steps, the system-style level indicator, and ⌥⇧ for fine steps.
+- **Brightness keys:** act on the display under the pointer.
+- **Works on any screen:** DDC where the screen supports it; otherwise software dimming, which works on every screen, including TVs, projectors and DisplayLink docks.
+- **Extra dim:** optional dimming below the hardware minimum, down to fully black, like the app Brady uses now.
+- **Options:**
+  - Sync with the built-in display
+  - Brightness keys control all displays
+  - Volume keys control the monitor's speakers (DDC screens only)
+
+### Window tiling: draft spec (reference: Magnet)
+
+**Snap**
+- Drag a window to a screen edge or corner and it snaps to the left or right half, a quarter, or full screen (the top edge maximizes).
+- A preview shows where it will snap.
+
+**Keyboard (Magnet-style defaults, changeable)**
+
+| Action | Keys |
+|---|---|
+| Left or right half | ⌃⌥ ← / → |
+| Top or bottom half | ⌃⌥ ↑ / ↓ |
+| Quarters | ⌃⌥ U / I / J / K |
+| Thirds | ⌃⌥ D / F / G |
+| Two-thirds | ⌃⌥ E / T |
+| Maximize | ⌃⌥ Return |
+| Center | ⌃⌥ C |
+| Restore | ⌃⌥ ⌫ |
+| Next / previous display | ⌃⌥⌘ → / ← |
+
+**Other**
+- **Menu:** the same actions are in the menu bar popup and the Tools menu.
+- **Needs:** Accessibility, which the app already has.
+- **Note:** macOS 15+ already has basic tiling (drag to the edges, Fn-⌃ + arrows). Little Tools adds thirds, quarters by keyboard, custom shortcuts and next-display, and can turn off macOS's version so the two don't fight.
