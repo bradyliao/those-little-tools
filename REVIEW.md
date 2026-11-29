@@ -230,7 +230,7 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 
 ---
 
-## Brady's decisions (2026-11-29)
+## The user's decisions (2026-11-29)
 
 | Item | Decision |
 |---|---|
@@ -299,7 +299,7 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 - Which monitors do you use, and how are they connected (USB-C, HDMI, a dock)?
 - Should the brightness keys control the display under the pointer, or all displays?
 
-## Brady's decisions, round 2 (2026-11-29)
+## The user's decisions, round 2 (2026-11-29)
 
 **Settings (X1)**
 - The Settings window holds only app-wide settings: General (launch at login, Dock icon) and Permissions.
@@ -325,7 +325,7 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 
 - **Duplicates:** ignore a copy only when it's the same as the previous copy. This applies to text, images and files.
 - **History size:** up to 50 items. Pinned items are extra.
-- **Click an item:** it becomes the current clipboard and you paste it yourself. This is the main way Brady uses it, and it's how it works today.
+- **Click an item:** it becomes the current clipboard and you paste it yourself. This is the main way the user uses it, and it's how it works today.
 - **Popup keyboard:** type to search, **↑ / ↓** to move, **Return** pastes into the app you were in.
 - **Hover:** shows a preview of long text or images.
 - **Kept from the draft:** password-manager types are skipped, the ignore list, Pause, and storage only on this Mac.
@@ -336,7 +336,7 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 - **Feels like Apple's own controls:** same 16 steps, the system-style level indicator, and ⌥⇧ for fine steps.
 - **Brightness keys:** act on the display under the pointer.
 - **Works on any screen:** DDC where the screen supports it; otherwise software dimming, which works on every screen, including TVs, projectors and DisplayLink docks.
-- **Extra dim:** optional dimming below the hardware minimum, down to fully black, like the app Brady uses now.
+- **Extra dim:** optional dimming below the hardware minimum, down to fully black, like the app the user uses now.
 - **Options:**
   - Sync with the built-in display
   - Brightness keys control all displays
@@ -367,9 +367,9 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 - **Needs:** Accessibility, which the app already has.
 - **Note:** macOS 15+ already has basic tiling (drag to the edges, Fn-⌃ + arrows). Little Tools adds thirds, quarters by keyboard, custom shortcuts and next-display, and can turn off macOS's version so the two don't fight.
 
-## Brady's decisions, round 3 (2026-11-29)
+## The user's decisions, round 3 (2026-11-29)
 
-- **Clipboard:** confirmed. In the popup, Return pastes into the app you were in. Clicking an item copies it, and Brady pastes it himself.
+- **Clipboard:** confirmed. In the popup, Return pastes into the app you were in. Clicking an item copies it, and the user pastes it themselves.
 - **Window tiling:** moved to the next build.
 - **New tool: file shelf (reference: Yoink).** Next build, together with window tiling. Draft spec below.
 

@@ -52,7 +52,7 @@ final class ClipboardStore: ObservableObject {
 
     @Published var items: [ClipItem] = []
     @Published var paused = false { didSet { UserDefaults.standard.set(paused, forKey: "clip.paused") } }
-    /// Unpinned items kept: 10, 25 or 50 (Brady never needs more than 50).
+    /// Unpinned items kept: 10, 25 or 50 (the user never needs more than 50).
     @Published var maxItems = 50 { didSet { UserDefaults.standard.set(maxItems, forKey: "clip.max"); trim() } }
     static let sizeChoices = [10, 25, 50]
     /// Bundle IDs whose copies are never recorded.
