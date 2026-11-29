@@ -227,3 +227,74 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 - **PopClip:** [actions guide](https://popclip.app/guide/actions)
 - **iStat Menus:** [help](https://bjango.com/help/istatmenus7/menus/)
 - **Stats:** [GitHub](https://github.com/exelban/stats)
+
+---
+
+## Brady's decisions (2026-11-29)
+
+| Item | Decision |
+|---|---|
+| X1 | Make it a full **Settings window for the whole app**: General, Permissions, Menu Bar, Shortcuts, plus a section for each tool. |
+| X2 | Popup hotkey: still to discuss. **Later:** a Launchpad-style app launcher, to be discussed separately. |
+| X3 | Popup keyboard navigation: yes. |
+| X4 | Status values in the menu bar icon: **P1**. |
+| X5 | Launch at login by default: **P1**. |
+| Clipboard | Write the full spec first (draft below). Item 5 (dedupe) is P2 and applies to text as well as images. The rule (consecutive copies only, or anywhere in history) is still open. |
+| Displays | Write the full spec first (draft below). |
+| Battery 4 (Calibration) | P2. |
+| Temps 1 | Fan modes are **System / Max / Auto Max**. |
+| Speed Test 2 | Show **ping** (ms) instead of responsiveness. He also asked about picking the server location (see the answer in chat). |
+| Clean Drives 1 | Question: why Clean & Eject? (answered in chat) |
+| File Names 1 | P3. |
+| Shortcuts 3 | PopClip-style bubble: probably not needed (explained in chat). |
+
+### Clipboard: draft spec (for review)
+
+**Capture**
+- Records plain text, rich text, images, files and links.
+- Skips anything an app marks as concealed or transient (password managers).
+- Never records from apps on an **ignore list**, pre-filled with Passwords, 1Password and Keychain Access.
+- **Pause** recording, or **ignore only the next copy**.
+- History size from 50 to 1000. Pinned items don't count toward it and never expire.
+- **Duplicates:** to decide, either only when the same thing is copied twice in a row, or anywhere in the history (the older copy moves to the top).
+
+**Open and use**
+- **⇧⌘V** opens the history with the search field focused. Open question: does it appear at the pointer or under the menu bar icon?
+- Type to search.
+- **↑ / ↓** move between items.
+- **Return** pastes into the app you were in.
+- **⌥Return** copies only.
+- **⇧Return** pastes as plain text.
+- **⌘1–⌘9** paste the first nine items.
+- **⌘P** pins the selected item; **⌘⌫** deletes it.
+- Hover shows a preview of long text or images.
+
+**Manage (the page)**
+- The full list, filtered by type (text, image, file) and by source app.
+- Clear all except pinned items.
+- **Storage:** stays on this Mac only.
+
+**Open questions**
+- Keep the original formatting when pasting, or paste plain text by default?
+- Should the history open at the pointer or under the menu bar icon?
+- Which duplicate rule?
+
+### Displays: draft spec (for review)
+
+**Control**
+- A brightness slider for each external display.
+- The Mac's **brightness keys** work on the display under the pointer, with an on-screen level indicator. Alternative: they control all displays.
+- **Step size:** 16 steps like macOS. **⌥⇧ + key** gives fine steps, also like macOS.
+- **Sync with the built-in display** (optional): external displays follow the MacBook's own brightness, which adjusts to the room light.
+- **Contrast and volume** sliders, only when the monitor supports them. Optionally, the volume keys control the monitor's speakers.
+
+**Reliability**
+- Remember each display's level and restore it after sleep or reconnecting.
+- **Fallback:** software dimming when a display doesn't answer DDC, plus an optional "extra dim" below the hardware minimum.
+
+**Later**
+- Schedules (dim at night).
+
+**Open questions**
+- Which monitors do you use, and how are they connected (USB-C, HDMI, a dock)?
+- Should the brightness keys control the display under the pointer, or all displays?
