@@ -64,13 +64,12 @@ jobs:
     name: networkquality output (diagnostic)
     runs-on: macos-15
     steps:
-      - name: JSON and verbose output
+      - name: JSON keys and live output
         run: |
-          networkquality -h 2>&1 | head -40 || true
-          echo "== -c"
-          networkquality -c -s 2>&1 | head -80 || true
-          echo "== -v (raw, carriage returns shown as ^M)"
-          networkquality -v -s 2>&1 | cat -v | head -60 || true
+          networkquality -c -s > nq.json 2>&1 || true
+          python3 -c "import json;d=json.load(open('nq.json'));[print(k, '=', (v if not isinstance(v,list) else '[list]')) for k,v in d.items()]" || cat nq.json | head -20
+          echo "== live under a pseudo-terminal"
+          script -q /dev/null networkquality -s 2>&1 | cat -v | tr '^M' '\n' | head -40 || true
 
   signing:
     name: Stable signature across rebuilds
