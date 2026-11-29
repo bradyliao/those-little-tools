@@ -60,6 +60,18 @@ jobs:
           path: build/screenshots
           if-no-files-found: ignore
 
+  networkquality-probe:
+    name: networkquality output (diagnostic)
+    runs-on: macos-15
+    steps:
+      - name: JSON and verbose output
+        run: |
+          networkquality -h 2>&1 | head -40 || true
+          echo "== -c"
+          networkquality -c -s 2>&1 | head -80 || true
+          echo "== -v (raw, carriage returns shown as ^M)"
+          networkquality -v -s 2>&1 | cat -v | head -60 || true
+
   signing:
     name: Stable signature across rebuilds
     runs-on: macos-15
