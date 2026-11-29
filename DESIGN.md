@@ -21,4 +21,4 @@ Source: Apple Human Interface Guidelines, via the `apple-design` skill in `.clau
 | **Labels** | Buttons say what happens: "Rename 12 Files", not "Apply" | `writing.md` |
 
 ## Deliberate exceptions
-- **⌘G for Google search** → overrides the standard "Find Next" shortcut in every app (`keyboards.md › Standard keyboard shortcuts`). Kept because Brady asked for it; changeable on the Shortcuts page.
+- **⌘G for Google search** → overrides the standard "Find Next" shortcut in every app (`keyboards.md › Standard keyboard shortcuts`). Kept because the user asked for it; changeable on the Shortcuts page.
