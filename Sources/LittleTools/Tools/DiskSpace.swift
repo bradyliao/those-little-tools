@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import CSupport
+import UniformTypeIdentifiers
 
 // MARK: - Tree
 
@@ -9,6 +10,9 @@ final class DiskNode: Identifiable {
     let name: String
     let isDirectory: Bool
     var size: Int64
+    /// "N smaller files": all files below `DiskScanner.smallFile` in one folder, as one entry.
+    var smallFileCount = 0
+    var isAggregate: Bool { smallFileCount > 0 }
     var children: [DiskNode] = []
     /// Not `weak`: weak references cost an extra allocation per node. The tree is
     /// owned from the root, and DiskModel keeps a replaced tree alive one scan longer
@@ -25,6 +29,7 @@ final class DiskNode: Identifiable {
     }
 
     var filePath: String {
+        if isAggregate, let parent { return parent.filePath }
         if let parent { return (parent.filePath as NSString).appendingPathComponent(name) }
         return rootPath ?? name
     }
@@ -62,6 +67,10 @@ final class ScanProgress: @unchecked Sendable {
 /// Scans a folder tree with getattrlistbulk on several threads at once.
 enum DiskScanner {
     /// Paths skipped when scanning the startup disk: other volumes and the system's own mounts.
+    /// Files smaller than this are grouped per folder instead of getting their own entry.
+    /// Most files are small, so this saves most of the work and memory (DaisyDisk does the same).
+    static let smallFile: Int64 = 1 << 20 // 1 MB
+
     static let skipFromRoot: Set<String> = ["/Volumes", "/System/Volumes", "/dev", "/private/var/vm/sleepimage"]
 
     /// Collects one folder's entries (filled by the C callback).
@@ -71,6 +80,8 @@ enum DiskScanner {
         let fromRoot: Bool
         var files = 0
         var bytes: Int64 = 0
+        var smallCount = 0
+        var smallBytes: Int64 = 0
         var subdirs: [(DiskNode, String)] = []
         var hardLinked: [(UInt64, DiskNode)] = []
         init(dir: DiskNode, dirPath: String, fromRoot: Bool) {
@@ -125,7 +136,14 @@ enum DiskScanner {
             let c = Collector(dir: dir, dirPath: dirPath, fromRoot: fromRoot)
             let ctx = Unmanaged.passUnretained(c).toOpaque()
             let err = dirPath.withCString { lt_read_dir($0, ctx, entryCallback, buf, bufSize) }
-            if err != 0 && dir.children.isEmpty { progress.unreadable() }
+            if err != 0 && dir.children.isEmpty && c.smallCount == 0 { progress.unreadable() }
+            if c.smallCount > 0 {
+                let agg = DiskNode(name: c.smallCount == 1 ? "1 smaller file" : "\(c.smallCount.formatted()) smaller files",
+                                   isDirectory: false, size: c.smallBytes)
+                agg.smallFileCount = c.smallCount
+                agg.parent = dir
+                dir.children.append(agg)
+            }
 
             q.cond.lock()
             // Hard links: keep the size on the first copy seen, zero the rest.
@@ -143,9 +161,9 @@ enum DiskScanner {
     private static let entryCallback: lt_dirent_cb = { ctx, cName, kind, mountPoint, alloc, fileID, links in
         guard let ctx, let cName else { return }
         let c = Unmanaged<Collector>.fromOpaque(ctx).takeUnretainedValue()
-        let name = String(cString: cName)
         if kind == Int32(LT_KIND_LINK) { return }
         if kind == Int32(LT_KIND_DIR) {
+            let name = String(cString: cName)
             if mountPoint != 0 { return } // another volume mounted inside this one
             let path = c.dirPath == "/" ? "/" + name : c.dirPath + "/" + name
             if c.fromRoot && skipFromRoot.contains(path) { return }
@@ -154,11 +172,18 @@ enum DiskScanner {
             c.dir.children.append(node)
             c.subdirs.append((node, path))
         } else {
-            if c.fromRoot && c.dirPath == "/private/var/vm" && name == "sleepimage" { return }
+            c.files += 1
+            if alloc < smallFile && links <= 1 {
+                c.smallCount += 1
+                c.smallBytes += alloc
+                c.bytes += alloc
+                return
+            }
+            let name = String(cString: cName)
+            if c.fromRoot && c.dirPath == "/private/var/vm" && name == "sleepimage" { c.files -= 1; return }
             let node = DiskNode(name: name, isDirectory: false, size: alloc)
             node.parent = c.dir
             c.dir.children.append(node)
-            c.files += 1
             c.bytes += alloc
             if links > 1 { c.hardLinked.append((fileID, node)) }
         }
@@ -230,6 +255,7 @@ final class DiskModel: ObservableObject {
         let prog = ScanProgress()
         progress = prog
         scanning = true
+        collected = []
         if let r = root { retired = r }
         root = nil
         current = nil
@@ -261,6 +287,7 @@ final class DiskModel: ObservableObject {
     }
 
     func showAllDisks() {
+        collected = []
         retired = root
         root = nil
         current = nil
@@ -271,6 +298,72 @@ final class DiskModel: ObservableObject {
         progress?.cancel()
         timer?.invalidate()
         scanning = false
+    }
+
+    // MARK: Collector (DaisyDisk-style staging area)
+
+    @Published var collected: [DiskNode] = []
+    var collectedSize: Int64 { collected.reduce(0) { $0 + $1.size } }
+
+    /// Adds an item unless it, or a folder it's in, is already collected.
+    /// Collecting a folder drops anything collected inside it.
+    func collect(_ node: DiskNode) {
+        guard !node.isAggregate, node.parent != nil else { return }
+        if node.path.contains(where: { n in collected.contains { $0 === n } }) { return }
+        collected.removeAll { c in c.path.contains { $0 === node } }
+        collected.append(node)
+    }
+
+    /// Adds files dropped from Finder (or the list) if they're inside the scanned tree.
+    func collect(urls: [URL]) {
+        guard let root else { return }
+        for u in urls {
+            if let n = find(u.standardizedFileURL.path, in: root) { collect(n) }
+        }
+    }
+
+    private func find(_ path: String, in root: DiskNode) -> DiskNode? {
+        let rootPath = root.filePath
+        guard path.hasPrefix(rootPath) else { return nil }
+        var node = root
+        let rest = path.dropFirst(rootPath.count).split(separator: "/")
+        for part in rest {
+            guard let next = node.children.first(where: { $0.name == part }) else { return nil }
+            node = next
+        }
+        return node === root ? nil : node
+    }
+
+    func uncollect(_ node: DiskNode) { collected.removeAll { $0 === node } }
+
+    func trashCollected() {
+        let items = collected
+        collected = []
+        var failed: [String] = []
+        var freed: Int64 = 0
+        for n in items {
+            do {
+                try FileManager.default.trashItem(at: n.url, resultingItemURL: nil)
+                freed += n.size
+                detach(n)
+            } catch {
+                failed.append(n.name)
+            }
+        }
+        if failed.isEmpty {
+            message = (.success, "Moved \(items.count) item\(items.count == 1 ? "" : "s") to the Trash (\(Fmt.bytes(freed))).")
+        } else {
+            message = (.warning, "Moved \(Fmt.bytes(freed)) to the Trash. Couldn't move: \(failed.joined(separator: ", ")).")
+        }
+        objectWillChange.send()
+        refreshVolumes()
+    }
+
+    private func detach(_ node: DiskNode) {
+        guard let parent = node.parent else { return }
+        parent.children.removeAll { $0 === node }
+        var p: DiskNode? = parent
+        while let n = p { n.size -= node.size; p = n.parent }
     }
 
     func moveToTrash(_ node: DiskNode) {
@@ -410,6 +503,7 @@ struct DiskSpaceView: View {
     @ObservedObject private var model = DiskModel.shared
     @StateObject private var hovered = ViewState<DiskNode?>(nil)
     @StateObject private var trashTarget = ViewState<DiskNode?>(nil)
+    @StateObject private var askTrashAll = ViewState<Bool>(false)
 
     var body: some View {
         Group {
@@ -435,6 +529,8 @@ struct DiskSpaceView: View {
                             .frame(minWidth: 320)
                         childList(current).frame(minWidth: 260, idealWidth: 320)
                     }
+                    Divider()
+                    CollectorBar(askTrash: $askTrashAll.value)
                 }
             } else {
                 volumePicker
@@ -462,6 +558,13 @@ struct DiskSpaceView: View {
             Button("Cancel", role: .cancel) {}
         } message: { n in
             Text("\(Fmt.bytes(n.size)). You can put it back from the Trash.")
+        }
+        .confirmationDialog("Move \(model.collected.count) item\(model.collected.count == 1 ? "" : "s") to the Trash?",
+                            isPresented: $askTrashAll.value) {
+            Button("Move to Trash", role: .destructive) { model.trashCollected() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(Fmt.bytes(model.collectedSize)). You can put them back from the Trash.")
         }
     }
 
@@ -526,7 +629,7 @@ struct DiskSpaceView: View {
             }
             List(node.children.prefix(300)) { child in
                 HStack {
-                    Image(systemName: child.isDirectory ? "folder" : "doc")
+                    Image(systemName: child.isDirectory ? "folder" : child.isAggregate ? "square.stack" : "doc")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -541,13 +644,70 @@ struct DiskSpaceView: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { if child.isDirectory { model.current = child } }
                 .onHover { inside in hovered.value = inside ? child : nil }
+                .onDrag { child.isAggregate ? NSItemProvider() : NSItemProvider(object: child.url as NSURL) }
                 .contextMenu {
                     if child.isDirectory { Button("Open") { model.current = child } }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([child.url]) }
-                    Divider()
-                    Button("Move to Trash…", role: .destructive) { trashTarget.value = child }
+                    if !child.isAggregate {
+                        Divider()
+                        Button("Add to Collector") { model.collect(child) }
+                        Button("Move to Trash…", role: .destructive) { trashTarget.value = child }
+                    }
                 }
             }
+        }
+    }
+}
+
+/// Drop items here (from the list or Finder), check the total, then trash them all at once.
+struct CollectorBar: View {
+    @ObservedObject private var model = DiskModel.shared
+    @Binding var askTrash: Bool
+    @StateObject private var targeted = ViewState<Bool>(false)
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "tray.and.arrow.down").foregroundStyle(.secondary).accessibilityHidden(true)
+            if model.collected.isEmpty {
+                Text("Drag items here, or right-click › Add to Collector, to delete several at once.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.collected) { n in
+                            HStack(spacing: 4) {
+                                Image(systemName: n.isDirectory ? "folder" : "doc").font(.caption)
+                                Text(n.name).lineLimit(1).font(.callout)
+                                Text(Fmt.bytes(n.size)).font(.caption).foregroundStyle(.secondary)
+                                Button { model.uncollect(n) } label: { Image(systemName: "xmark.circle.fill") }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Remove \(n.name) from the Collector")
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                    }
+                }
+                Text(Fmt.bytes(model.collectedSize)).monospacedDigit().font(.headline)
+                Button("Clear") { model.collected = [] }
+                Button("Move to Trash…", role: .destructive) { askTrash = true }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 44)
+        .background(targeted.value ? Color.accentColor.opacity(0.15) : Color.clear)
+        .onDrop(of: [.fileURL], isTargeted: $targeted.value) { providers in
+            for p in providers {
+                _ = p.loadObject(ofClass: NSURL.self) { obj, _ in
+                    if let u = obj as? URL {
+                        Task { @MainActor in DiskModel.shared.collect(urls: [u]) }
+                    }
+                }
+            }
+            return true
         }
     }
 }
