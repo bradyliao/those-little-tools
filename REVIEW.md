@@ -397,3 +397,18 @@ I'd build Batch A on a branch so you can compare it side by side with `main`. Te
 **Options**
 - Which edge (default: left).
 - Show the shelf only while dragging, or always show the handle.
+
+## Batch A: built (branch `batch-a`, 2026-11-29)
+
+| Item | What changed | Checked |
+|---|---|---|
+| Settings | New **Permissions** tab with a live checklist: Accessibility, Automation › Finder, Full Disk Access, and the helper. General and Sidebar tabs unchanged. | Builds. In CI the Settings window didn't open for the screenshot, so the tab hasn't been seen yet. |
+| Launch at login | Turned on the first time the app runs from /Applications. Turning it off in Settings sticks. | Builds. Not run on a real Mac. |
+| Menu bar readouts | Menu Bar page › "Next to the Icon": chip temperature and battery %, updated every 5 s. | Page shown in CI. Values need real sensors. |
+| Clipboard | **Duplicates:** the same copy twice in a row is kept once (text, images and files). **History:** up to 50 items. **Ignored apps:** list on the page. **Popup:** ↑↓, Return pastes into the previous app, clicking copies. **Hover:** preview of long text or images. | Builds. Pasting and hover not exercised in CI. |
+| Displays | **Keys:** the brightness keys change the display under the pointer, with a 16-step level indicator; ⌥⇧ gives fine steps. **Extra dim:** down to black. **Options:** keys control all displays, volume keys for monitor speakers, sync with the built-in display. **Volume slider:** shown when the monitor reports volume. | Software path shown in CI. DDC, keys, sync and volume need a real monitor. |
+| Fans | **Modes:** System / Max / Auto Max, run by the helper so they keep working with the app closed. Auto Max: full speed from a set temperature (default 85 °C) until it's 10° cooler and at least a minute has passed. Per-fan speeds sit under "Custom speed per fan". The popup has the mode picker. | Builds. No fans in CI. **The helper version went from 1 to 2, so reinstall the helper.** |
+| Battery | One range slider (start at / stop at) with a marker for the current charge. | Shown in CI. |
+| Disk Space | **Speed:** files under 1 MB are grouped per folder; warm scan 18 s → 12 s on CI's /Applications (1.04M files), totals still match `du`. **Collector:** a bar at the bottom; drag items in or right-click › Add to Collector, then Move to Trash once. | Benchmark in CI. Collector not exercised. |
+| Speed Test | **Live:** speed while testing, from the network counters. **Ping:** in ms, instead of responsiveness. **Server:** city and country, from the server name (e.g. "ussjc2-…" → San Jose, United States). | Builds. The JSON field was confirmed on the CI Mac; a full test wasn't run through the app. |
+| Fixes | Cryptex volumes hidden. Displays slider width. Clearer message when the brightness-key tap fails. | CI. |
