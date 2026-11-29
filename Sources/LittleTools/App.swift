@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Background services that must run even when their page isn't open.
         ClipboardStore.shared.start()
         ShortcutManager.shared.registerAll()
+        _ = DisplayController.shared // starts the brightness-key tap
         if ProcessInfo.processInfo.environment["LT_DEBUG_POPUP"] != nil { showDebugPopup() }
     }
 

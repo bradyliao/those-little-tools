@@ -86,16 +86,27 @@ struct ThermalsView: View {
 
     var body: some View {
         Form {
-            Section("Fans") {
+            Section {
                 if monitor.fans.isEmpty {
                     Text("This Mac has no fans, or they couldn't be read.").foregroundStyle(.secondary)
-                }
-                ForEach(monitor.fans) { fan in fanRow(fan) }
-                if !manualFans.isEmpty {
-                    Button("Set All Fans to Automatic") {
-                        Task { await helper.send(.init(cmd: .allFansAuto)) }
+                } else {
+                    FanModePicker()
+                    if fanMode == .autoMax { autoMaxThreshold }
+                    ForEach(monitor.fans) { fan in
+                        LabeledContent(monitor.fans.count > 1 ? "Fan \(fan.id + 1)" : "Fan") {
+                            Text("\(Int(fan.current)) rpm")
+                                .monospacedDigit()
+                                .font(.system(.body, design: .rounded).weight(.semibold))
+                        }
+                    }
+                    DisclosureGroup("Custom speed per fan") {
+                        ForEach(monitor.fans) { fan in fanRow(fan) }
                     }
                 }
+            } header: {
+                Text("Fans")
+            } footer: {
+                if !monitor.fans.isEmpty { Text(modeFooter).foregroundStyle(.secondary) }
             }
 
             if !monitor.fans.isEmpty {
@@ -141,6 +152,29 @@ struct ThermalsView: View {
     }
 
     private var manualFans: [String: Double] { helper.status?.config.manualFans ?? [:] }
+    private var fanMode: FanMode? { helper.status?.config.fanMode ?? (manualFans.isEmpty ? .system : nil) }
+
+    private var modeFooter: String {
+        let t = monitor.format(helper.status?.config.autoMaxCelsius ?? 85)
+        switch fanMode {
+        case .system: return "macOS controls the fans."
+        case .max: return "All fans run at full speed."
+        case .autoMax:
+            let now = helper.status?.fanBoosting == true ? " Running at full speed now." : ""
+            return "macOS controls the fans until the chip reaches \(t), then full speed until it's 10° cooler.\(now)"
+        case nil: return "Custom speeds are set below."
+        }
+    }
+
+    private var autoMaxThreshold: some View {
+        let current = helper.status?.config.autoMaxCelsius ?? 85
+        return Stepper(value: Binding(get: { current }, set: { c in
+            Task { await helper.send(.init(cmd: .setFanMode, fanMode: .autoMax, celsius: c)) }
+        }), in: 50...105, step: 5) {
+            LabeledContent("Full speed from") { Text(monitor.format(current)).monospacedDigit() }
+        }
+        .disabled(helper.state != .running)
+    }
 
     @ViewBuilder
     private func fanRow(_ fan: FanInfo) -> some View {
@@ -197,6 +231,31 @@ struct ThermalsView: View {
     }
 }
 
+/// System / Max / Auto Max, like TG Pro's one-click modes.
+struct FanModePicker: View {
+    @ObservedObject private var helper = HelperClient.shared
+
+    var body: some View {
+        let manual = helper.status?.config.manualFans ?? [:]
+        let mode = helper.status?.config.fanMode ?? (manual.isEmpty ? .system : nil)
+        Picker("Fan mode", selection: Binding<FanMode?>(
+            get: { mode },
+            set: { new in
+                guard let new else { return }
+                Task { await helper.send(.init(cmd: .setFanMode, fanMode: new)) }
+            }
+        )) {
+            Text("System").tag(FanMode?.some(.system))
+            Text("Max").tag(FanMode?.some(.max))
+            Text("Auto Max").tag(FanMode?.some(.autoMax))
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .disabled(helper.state != .running)
+        .help(helper.state == .running ? "Fan mode" : "Install the helper on the Battery page to control the fans")
+    }
+}
+
 struct ThermalsCompact: View {
     @ObservedObject private var monitor = ThermalMonitor.shared
 
@@ -209,6 +268,7 @@ struct ThermalsCompact: View {
                     TempBadge(celsius: g.max)
                 }
             }
+            if !monitor.fans.isEmpty { FanModePicker().controlSize(.small) }
             ForEach(monitor.fans) { f in
                 HStack {
                     Text(monitor.fans.count > 1 ? "Fan \(f.id + 1)" : "Fan")
@@ -220,7 +280,7 @@ struct ThermalsCompact: View {
                 Text("Reading sensors…").foregroundStyle(.secondary).font(.callout)
             }
         }
-        .onAppear { monitor.watch(true) }
-        .onDisappear { monitor.watch(false) }
+        .onAppear { monitor.watch(true); HelperClient.shared.watch(true) }
+        .onDisappear { monitor.watch(false); HelperClient.shared.watch(false) }
     }
 }

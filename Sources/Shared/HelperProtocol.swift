@@ -7,7 +7,7 @@ public enum HelperInfo {
     public static let installedBinary = "/Library/PrivilegedHelperTools/local.littletools.helper"
     public static let plistPath = "/Library/LaunchDaemons/local.littletools.helper.plist"
     public static let configPath = "/Library/Application Support/Little Tools/helper-config.json"
-    public static let version = 1
+    public static let version = 2
 }
 
 public struct TopUpSchedule: Codable, Equatable {
@@ -34,27 +34,47 @@ public struct BatteryConfig: Codable, Equatable {
     public init() {}
 }
 
+/// TG Pro-style fan modes.
+public enum FanMode: String, Codable {
+    /// macOS controls the fans.
+    case system
+    /// All fans at full speed.
+    case max
+    /// macOS controls the fans until the chip reaches a set temperature, then full speed
+    /// until it's 10 °C cooler (and at least a minute has passed).
+    case autoMax
+}
+
 public struct HelperConfig: Codable, Equatable {
     public var battery = BatteryConfig()
     /// Fan index -> manual RPM. Missing = automatic.
     public var manualFans: [String: Double] = [:]
+    /// nil = custom per-fan speeds (or system, if `manualFans` is empty). Optional so old configs load.
+    public var fanMode: FanMode?
+    /// Auto Max threshold, °C.
+    public var autoMaxCelsius: Double?
     public init() {}
 }
 
 public struct HelperRequest: Codable {
     public enum Command: String, Codable {
-        case status, setBattery, setFan, setFanAuto, allFansAuto, topUpNow, cancelTopUp
+        case status, setBattery, setFan, setFanAuto, allFansAuto, topUpNow, cancelTopUp, setFanMode
     }
     public var cmd: Command
     public var battery: BatteryConfig?
     public var fan: Int?
     public var rpm: Double?
+    public var fanMode: FanMode?
+    public var celsius: Double?
 
-    public init(cmd: Command, battery: BatteryConfig? = nil, fan: Int? = nil, rpm: Double? = nil) {
+    public init(cmd: Command, battery: BatteryConfig? = nil, fan: Int? = nil, rpm: Double? = nil,
+                fanMode: FanMode? = nil, celsius: Double? = nil) {
         self.cmd = cmd
         self.battery = battery
         self.fan = fan
         self.rpm = rpm
+        self.fanMode = fanMode
+        self.celsius = celsius
     }
 }
 
@@ -71,6 +91,8 @@ public struct HelperStatus: Codable, Equatable {
     public var state: String
     public var chargeKeys: String
     public var lastError: String?
+    /// Auto Max is currently running the fans at full speed.
+    public var fanBoosting: Bool?
 
     public init(version: Int, config: HelperConfig, batteryPercent: Int, pluggedIn: Bool, charging: Bool,
                 chargingInhibited: Bool, adapterDisabled: Bool, topUpActive: Bool, state: String,
