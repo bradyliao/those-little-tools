@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
 
 @main
 struct LittleToolsApp: App {
@@ -28,8 +29,7 @@ struct LittleToolsApp: App {
             MenuBarPopup()
                 .environmentObject(settings)
         } label: {
-            Image(systemName: "wrench.and.screwdriver")
-                .accessibilityLabel("Little Tools")
+            MenuBarLabel()
         }
         .menuBarExtraStyle(.window)
 
@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         DiskScanBench.runIfRequested()
         AppSettings.shared.applyDockPolicy()
+        enableLaunchAtLoginOnce()
         // Background services that must run even when their page isn't open.
         ClipboardStore.shared.start()
         ShortcutManager.shared.registerAll()
@@ -70,6 +71,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("debug popup content size: \(host.view.fittingSize), panel frame: \(panel.frame)")
             fflush(stdout)
         }
+    }
+
+    /// Open at login is on by default: turned on the first time the app runs from
+    /// /Applications. Turning it off in Settings sticks.
+    private func enableLaunchAtLoginOnce() {
+        let key = "launchAtLogin.defaultApplied"
+        guard !UserDefaults.standard.bool(forKey: key),
+              Bundle.main.bundlePath.hasPrefix("/Applications/") else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        try? SMAppService.mainApp.register()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

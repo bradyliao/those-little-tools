@@ -7,10 +7,12 @@ struct SettingsView: View {
         TabView {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
+            PermissionsSettings()
+                .tabItem { Label("Permissions", systemImage: "lock.shield") }
             SidebarSettings()
                 .tabItem { Label("Sidebar", systemImage: "sidebar.left") }
         }
-        .frame(width: 460)
+        .frame(width: 520)
     }
 }
 
