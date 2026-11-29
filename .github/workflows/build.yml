@@ -40,6 +40,12 @@ jobs:
           pgrep -x LittleTools >/dev/null || { echo "App exited with the debug popup"; exit 1; }
           screencapture -x build/screenshots/popup.png || true
           pkill -x LittleTools || true
+      - name: Settings screenshot (Permissions tab)
+        run: |
+          LT_DEBUG_SETTINGS=permissions "build/Little Tools.app/Contents/MacOS/LittleTools" &
+          sleep 6
+          screencapture -x build/screenshots/settings-permissions.png || true
+          pkill -x LittleTools || true
       - name: Disk scan benchmark
         run: |
           for dir in /Applications /usr; do
@@ -59,15 +65,6 @@ jobs:
           name: screenshots
           path: build/screenshots
           if-no-files-found: ignore
-
-  networkquality-probe:
-    name: networkquality output (diagnostic)
-    runs-on: macos-15
-    steps:
-      - name: Live output while writing JSON to a file
-        run: |
-          script -q /dev/null networkquality -s -c "$PWD/nq2.json" 2>&1 | cat -v | head -c 1500 || true
-          echo; echo "== json file:"; ls -la nq2.json && head -c 300 nq2.json || true
 
   signing:
     name: Stable signature across rebuilds

@@ -3,14 +3,20 @@ import ServiceManagement
 
 /// ⌘, Settings window: app-wide options only. Tool options live on each tool's page.
 struct SettingsView: View {
+    /// CI opens a tab directly with LT_DEBUG_SETTINGS=<tab>.
+    @StateObject private var tab = ViewState<String>(ProcessInfo.processInfo.environment["LT_DEBUG_SETTINGS"] ?? "general")
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab.value) {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
+                .tag("general")
             PermissionsSettings()
                 .tabItem { Label("Permissions", systemImage: "lock.shield") }
+                .tag("permissions")
             SidebarSettings()
                 .tabItem { Label("Sidebar", systemImage: "sidebar.left") }
+                .tag("sidebar")
         }
         .frame(width: 520)
     }

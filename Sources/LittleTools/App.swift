@@ -52,6 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShortcutManager.shared.registerAll()
         _ = DisplayController.shared // starts the brightness-key tap
         if ProcessInfo.processInfo.environment["LT_DEBUG_POPUP"] != nil { showDebugPopup() }
+        if ProcessInfo.processInfo.environment["LT_DEBUG_SETTINGS"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+        }
     }
 
     /// CI: shows the menu bar popup's content in a normal panel, sized to fit
