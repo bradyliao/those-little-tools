@@ -516,7 +516,9 @@ struct DisplaysView: View {
                 Toggle("Volume keys control the monitor's speakers", isOn: $model.volumeKeys)
                 Toggle("Sync with the built-in display", isOn: $model.syncWithBuiltIn)
                 if !keys.active {
-                    InlineMessage(kind: .warning, text: "The brightness keys need Accessibility. Turn it on in Settings › Permissions.")
+                    InlineMessage(kind: .warning, text: keys.trusted
+                        ? "Couldn't watch the brightness keys. In System Settings › Privacy & Security › Accessibility, turn Little Tools off and on again."
+                        : "The brightness keys need Accessibility. Turn it on in Settings › Permissions.")
                 }
             } header: {
                 Text("Options")
@@ -546,6 +548,7 @@ struct BrightnessSlider: View {
             Slider(value: Binding(get: { value }, set: { model.set(display.id, $0) }), in: 0...1)
                 .accessibilityLabel("\(display.name) brightness")
                 .accessibilityValue("\(Int(value * 100)) percent")
+                .labelsHidden()
                 .frame(maxWidth: .infinity)
             Image(systemName: "sun.max").foregroundStyle(.secondary).accessibilityHidden(true)
             Text("\(Int((value * 100).rounded()))%")
@@ -566,6 +569,7 @@ struct VolumeSlider: View {
             Image(systemName: "speaker.fill").foregroundStyle(.secondary).accessibilityHidden(true)
             Slider(value: Binding(get: { value }, set: { model.setVolume(display.id, $0) }), in: 0...1)
                 .accessibilityLabel("\(display.name) speaker volume")
+                .labelsHidden()
                 .frame(maxWidth: .infinity)
             Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).accessibilityHidden(true)
             Text("\(Int((value * 100).rounded()))%")

@@ -9,6 +9,8 @@ final class MediaKeyTap: ObservableObject {
     static let shared = MediaKeyTap()
 
     @Published private(set) var active = false
+    /// Accessibility is on (if `active` is still false, the tap itself failed).
+    @Published private(set) var trusted = AXIsProcessTrusted()
     private var tap: CFMachPort?
     private var retry: Timer?
 
@@ -17,17 +19,16 @@ final class MediaKeyTap: ObservableObject {
 
     func start() {
         guard tap == nil else { return }
-        guard AXIsProcessTrusted() else {
+        trusted = AXIsProcessTrusted()
+        func retryLater() {
             active = false
             if retry == nil {
                 retry = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
                     Task { @MainActor in MediaKeyTap.shared.start() }
                 }
             }
-            return
         }
-        retry?.invalidate()
-        retry = nil
+        guard trusted else { retryLater(); return }
         let mask = CGEventMask(1 << 14) // NX_SYSDEFINED
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                            eventsOfInterest: mask, callback: { _, type, event, _ in
@@ -36,7 +37,9 @@ final class MediaKeyTap: ObservableObject {
                 return Unmanaged.passUnretained(event)
             }
             return MediaKeyTap.handle(event) ? nil : Unmanaged.passUnretained(event)
-        }, userInfo: nil) else { return }
+        }, userInfo: nil) else { retryLater(); return }
+        retry?.invalidate()
+        retry = nil
         tap = port
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
