@@ -162,12 +162,12 @@ struct ChargeRangeSlider: View {
                         .help("Now \(c)%")
                         .accessibilityHidden(true)
                 }
-                handle(at: x(low), label: "Start charging at", value: low) { v in
+                handle(at: x(low), label: "Start charging at", value: low, width: w) { v in
                     low = min(max(v, lowRange.lowerBound), min(high - 5, lowRange.upperBound))
-                } width: w
-                handle(at: x(high), label: "Stop charging at", value: high) { v in
+                }
+                handle(at: x(high), label: "Stop charging at", value: high, width: w) { v in
                     high = max(min(v, highRange.upperBound), max(low + 5, highRange.lowerBound))
-                } width: w
+                }
             }
             .frame(height: 22)
             .coordinateSpace(name: "chargeTrack")
@@ -175,7 +175,7 @@ struct ChargeRangeSlider: View {
         .frame(height: 22)
     }
 
-    private func handle(at pos: CGFloat, label: String, value: Int, set: @escaping (Int) -> Void, width w: CGFloat) -> some View {
+    private func handle(at pos: CGFloat, label: String, value: Int, width w: CGFloat, set: @escaping (Int) -> Void) -> some View {
         Circle()
             .fill(Color(nsColor: .controlColor))
             .overlay(Circle().stroke(Color.secondary.opacity(0.4), lineWidth: 0.5))
