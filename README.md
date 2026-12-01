@@ -1,5 +1,7 @@
 # Little Tools
 
+> **Not licensed for use.** This project is in development. The code is public to view only; you may not use, copy or redistribute it. See [LICENSE](LICENSE).
+
 One native Mac app (Swift + SwiftUI, no third-party code) with the small tools I want on every Mac.
 A sidebar of tools, plus one menu bar icon whose popup shows the tools you pick.
 
