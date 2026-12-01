@@ -37,6 +37,7 @@ struct ToolPage: View {
             case .fileNames: FileNamesView()
             case .thermals: ThermalsView()
             case .battery: BatteryView()
+            case .displays: DisplaysView()
             case .clipboard: ClipboardView()
             case .dotClean: DotCleanView()
             case .network: NetworkView()
@@ -56,6 +57,7 @@ struct ToolCompactView: View {
         switch tool {
         case .thermals: ThermalsCompact()
         case .battery: BatteryCompact()
+        case .displays: DisplaysCompact()
         case .clipboard: ClipboardCompact()
         case .dotClean: DotCleanCompact()
         case .network: NetworkCompact()

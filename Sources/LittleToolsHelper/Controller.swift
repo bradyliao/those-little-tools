@@ -10,6 +10,8 @@ final class Controller {
     private var topUpActive = false
     private var lastTick = Date()
     private var lastError: String?
+    private var boosting = false
+    private var boostStarted = Date.distantPast
 
     // MARK: Config
 
@@ -59,6 +61,13 @@ final class Controller {
             guard let fan = req.fan, let rpm = req.rpm else { return HelperResponse(ok: false, message: "Missing fan or rpm") }
             if let err = setFanManual(fan, rpm: rpm) { return HelperResponse(ok: false, message: err, status: status()) }
             config.manualFans[String(fan)] = rpm
+            config.fanMode = nil // custom speeds
+            boosting = false
+            saveConfig()
+        case .setFanMode:
+            guard let mode = req.fanMode else { return HelperResponse(ok: false, message: "Missing fan mode") }
+            if let c = req.celsius { config.autoMaxCelsius = min(105, max(50, c)) }
+            if let err = applyFanMode(mode) { return HelperResponse(ok: false, message: err, status: status()) }
             saveConfig()
         case .setFanAuto:
             guard let fan = req.fan else { return HelperResponse(ok: false, message: "Missing fan") }
@@ -69,6 +78,8 @@ final class Controller {
         case .allFansAuto:
             for i in 0..<Fans.count() { setFanAuto(i) }
             config.manualFans = [:]
+            config.fanMode = .system
+            boosting = false
             endFanTestMode()
             saveConfig()
         }
@@ -79,6 +90,7 @@ final class Controller {
 
     func tick() {
         tickBattery()
+        tickAutoMax()
         // macOS's thermal daemon can take fans back; re-apply manual speeds.
         for (key, rpm) in config.manualFans {
             guard let i = Int(key) else { continue }
@@ -90,6 +102,7 @@ final class Controller {
 
     func applyOnStart() {
         loadConfig()
+        if config.fanMode == .autoMax { config.manualFans = [:] } // start from system control
         for (key, rpm) in config.manualFans {
             if let i = Int(key) { _ = setFanManual(i, rpm: rpm) }
         }
@@ -279,6 +292,55 @@ final class Controller {
         }
     }
 
+    /// Returns an error message, or nil.
+    private func applyFanMode(_ mode: FanMode) -> String? {
+        config.fanMode = mode
+        boosting = false
+        switch mode {
+        case .system, .autoMax:
+            for i in 0..<Fans.count() { setFanAuto(i) }
+            config.manualFans = [:]
+            endFanTestMode()
+            if mode == .autoMax { tickAutoMax() }
+            return nil
+        case .max:
+            return setAllFansToMax()
+        }
+    }
+
+    private func setAllFansToMax() -> String? {
+        var firstError: String?
+        for i in 0..<Fans.count() {
+            let hi = SMC.readDouble("F\(i)Mx") ?? 6000
+            if let err = setFanManual(i, rpm: hi) { firstError = firstError ?? err } else { config.manualFans[String(i)] = hi }
+        }
+        return firstError
+    }
+
+    private static let autoMaxHysteresis = 10.0
+
+    /// Auto Max: full speed when the hottest chip sensor reaches the threshold,
+    /// back to macOS when it's 10 °C cooler and at least 60 s have passed.
+    private func tickAutoMax() {
+        guard config.fanMode == .autoMax else { return }
+        let threshold = config.autoMaxCelsius ?? 85
+        let chip = Temperatures.read().filter { s in
+            let n = s.name.lowercased()
+            return n.contains("tdie") || n.contains("cpu") || n.contains("soc") || n.contains("pmu")
+        }.map(\.celsius).max()
+        guard let hottest = chip else { return }
+        if !boosting && hottest >= threshold {
+            boosting = true
+            boostStarted = Date()
+            _ = setAllFansToMax()
+        } else if boosting && hottest <= threshold - Self.autoMaxHysteresis && Date().timeIntervalSince(boostStarted) >= 60 {
+            boosting = false
+            for i in 0..<Fans.count() { setFanAuto(i) }
+            config.manualFans = [:]
+            endFanTestMode()
+        }
+    }
+
     private func endFanTestMode() {
         if hasFanTestMode { SMC.write("Ftst", bytes: [0]) }
     }
@@ -300,5 +362,14 @@ final class Controller {
             chargeKeys: chargeKeys,
             lastError: lastError
         )
+        .with { $0.fanBoosting = boosting }
+    }
+}
+
+private extension HelperStatus {
+    func with(_ change: (inout HelperStatus) -> Void) -> HelperStatus {
+        var copy = self
+        change(&copy)
+        return copy
     }
 }

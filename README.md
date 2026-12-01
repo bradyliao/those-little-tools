@@ -13,7 +13,7 @@ A sidebar of tools, plus one menu bar icon whose popup shows the tools you pick.
 | **Clean Drives** | Runs `dot_clean` on external drives, optionally removes `.DS_Store`, ejects | `/usr/sbin/dot_clean` |
 | **Speed Test** | Download, upload, responsiveness; history | `/usr/bin/networkquality` |
 | **Disk Space** | Interactive sunburst of what uses space; reveal or move to Trash | `FileManager` |
-| **Shortcuts** | ⌘G searches Google for the selected text in any app; add more search shortcuts | Carbon hot keys + Accessibility |
+| **Shortcuts** | ⌘G searches Google for the selected text in any app; ⌃⌥⌘V opens the Finder selection in Visual Studio Code; add more search or open-in-app shortcuts | Carbon hot keys + Accessibility + AppleScript (Finder) |
 
 Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md). The plan is in [PLAN.md](PLAN.md).
 
@@ -36,14 +36,14 @@ Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md)
 
 | Feature | Needs | Where to allow |
 |---|---|---|
-| **Shortcuts** | Accessibility | System Settings › Privacy & Security › Accessibility |
+| **Shortcuts** | Accessibility; Automation › Finder (asked the first time you open the Finder selection in an app) | System Settings › Privacy & Security › Accessibility / Automation |
 | **Disk Space** (all folders) | Full Disk Access | System Settings › Privacy & Security › Full Disk Access |
 | **Fans, Battery** | The root helper | **Install Helper…** button on either page (asks for your password once) |
 
 - **Helper** → a small daemon at `/Library/PrivilegedHelperTools/local.littletools.helper`, started by launchd. It keeps the charge limit working when the app is closed.
   - **Stop or remove** → **Uninstall Helper…** on the Battery page. Charging and fans go back to normal.
   - **Log** → `/var/log/littletools-helper.log`
-- **After rebuilding** → macOS may ask for Accessibility again, because an ad-hoc signed app changes identity with each build. Remove the old entry and add the new app.
+- **Signing** → `scripts/build.sh` signs with a self-signed certificate, "Little Tools Local", that it creates in your login keychain the first time. Because the signature stays the same, Accessibility and Automation permissions survive rebuilds. The first build asks once to let codesign use the key: enter your login password and click **Always Allow**. `LT_ADHOC=1 scripts/build.sh` uses an ad-hoc signature instead; then permissions reset after each rebuild.
 - **Battery** → turn off **Optimized Battery Charging** in System Settings › Battery so the two don't fight.
 
 ---

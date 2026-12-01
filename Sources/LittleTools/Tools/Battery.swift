@@ -17,12 +17,17 @@ struct BatteryView: View {
 
             Section {
                 Toggle("Limit charging", isOn: $draft.value.enabled)
-                Stepper(value: $draft.value.maxPercent, in: 50...100, step: 5) {
-                    LabeledContent("Stop charging at", value: "\(draft.value.maxPercent)%")
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Start charging at \(draft.value.minPercent)%")
+                        Spacer()
+                        Text("Stop at \(draft.value.maxPercent)%")
+                    }
+                    .monospacedDigit()
+                    ChargeRangeSlider(low: $draft.value.minPercent, high: $draft.value.maxPercent,
+                                      current: helper.status?.batteryPercent ?? (local.value.hasBattery ? local.value.percent : nil))
                 }
-                Stepper(value: $draft.value.minPercent, in: 10...max(10, draft.value.maxPercent - 5), step: 5) {
-                    LabeledContent("Start charging at", value: "\(draft.value.minPercent)%")
-                }
+                .padding(.vertical, 2)
                 Toggle("Use the battery while plugged in", isOn: $draft.value.dischargeOnAC)
                 Toggle("Don't charge while asleep", isOn: $draft.value.stopWhenSleeping)
             } header: {
@@ -130,6 +135,63 @@ struct BatteryView: View {
                 draft.value.topUp.minute = c.minute ?? 0
             }
         )
+    }
+}
+
+/// One track, two handles: where charging starts again and where it stops.
+/// The current charge shows as a marker on the track. Steps of 5%.
+struct ChargeRangeSlider: View {
+    @Binding var low: Int
+    @Binding var high: Int
+    var current: Int?
+    private let lowRange = 10...95
+    private let highRange = 50...100
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width - 20
+            let x: (Int) -> CGFloat = { CGFloat($0) / 100 * w + 10 }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.2)).frame(height: 6)
+                Capsule().fill(Color.accentColor.opacity(0.85))
+                    .frame(width: max(0, x(high) - x(low)), height: 6)
+                    .offset(x: x(low))
+                if let c = current {
+                    Rectangle().fill(Color.primary).frame(width: 2, height: 16)
+                        .offset(x: x(c) - 1)
+                        .help("Now \(c)%")
+                        .accessibilityHidden(true)
+                }
+                handle(at: x(low), label: "Start charging at", value: low, width: w) { v in
+                    low = min(max(v, lowRange.lowerBound), min(high - 5, lowRange.upperBound))
+                }
+                handle(at: x(high), label: "Stop charging at", value: high, width: w) { v in
+                    high = max(min(v, highRange.upperBound), max(low + 5, highRange.lowerBound))
+                }
+            }
+            .frame(height: 22)
+            .coordinateSpace(name: "chargeTrack")
+        }
+        .frame(height: 22)
+    }
+
+    private func handle(at pos: CGFloat, label: String, value: Int, width w: CGFloat, set: @escaping (Int) -> Void) -> some View {
+        Circle()
+            .fill(Color(nsColor: .controlColor))
+            .overlay(Circle().stroke(Color.secondary.opacity(0.4), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
+            .frame(width: 20, height: 20)
+            .offset(x: pos - 10)
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("chargeTrack")).onChanged { g in
+                let pct = Double(g.location.x - 10) / Double(w) * 100
+                set(Int((pct / 5).rounded()) * 5)
+            })
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityValue("\(value) percent")
+            .accessibilityAdjustableAction { dir in
+                set(value + (dir == .increment ? 5 : -5))
+            }
     }
 }
 

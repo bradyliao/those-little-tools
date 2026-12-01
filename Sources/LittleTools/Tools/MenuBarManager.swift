@@ -3,6 +3,7 @@ import SwiftUI
 /// First page: choose what the single menu bar icon's popup shows.
 struct MenuBarManagerView: View {
     @EnvironmentObject var settings: AppSettings
+    @ObservedObject private var readout = MenuBarReadout.shared
 
     private var available: [ToolID] {
         ToolID.allCases.filter { $0.canShowInMenuBar }
@@ -15,6 +16,15 @@ struct MenuBarManagerView: View {
             } footer: {
                 Text("One icon. Click it to see the tools you turn on below.")
                     .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Chip temperature", isOn: $readout.showChipTemp)
+                Toggle("Battery percentage", isOn: $readout.showBattery)
+            } header: {
+                Text("Next to the Icon")
+            } footer: {
+                Text("Updated every 5 seconds.").foregroundStyle(.secondary)
             }
 
             Section("In the Popup") {

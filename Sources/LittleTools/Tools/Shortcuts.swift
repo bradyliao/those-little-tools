@@ -2,19 +2,29 @@ import SwiftUI
 import AppKit
 import Carbon
 import ApplicationServices
+import UniformTypeIdentifiers
 
 // MARK: - Model
 
-/// A global shortcut that searches the web for the selected text.
+/// A global shortcut: search the web for the selected text, or open the
+/// items selected in Finder with an app (for example Visual Studio Code).
 struct ShortcutBinding: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable { case webSearch, openInApp }
+
     var id = UUID()
     var name: String
+    /// Optional so shortcuts saved before this existed still load (nil = web search).
+    var kind: Kind? = nil
     /// `%s` is replaced by the selected text.
     var urlTemplate: String
     var keyCode: UInt32
     var modifiers: UInt32   // Carbon modifier flags
     var keyLabel: String
     var enabled = true
+    /// For `.openInApp`: the app's bundle identifier.
+    var appBundleID: String? = nil
+
+    var action: Kind { kind ?? .webSearch }
 
     var display: String { KeyNames.symbols(carbon: modifiers) + keyLabel }
 
@@ -24,6 +34,18 @@ struct ShortcutBinding: Codable, Identifiable, Equatable {
         keyCode: UInt32(kVK_ANSI_G),
         modifiers: UInt32(cmdKey),
         keyLabel: "G"
+    )
+
+    static let vsCodeBundleID = "com.microsoft.VSCode"
+
+    static let vsCodeDefault = ShortcutBinding(
+        name: "Open in Visual Studio Code",
+        kind: .openInApp,
+        urlTemplate: "",
+        keyCode: UInt32(kVK_ANSI_V),
+        modifiers: UInt32(cmdKey | optionKey | controlKey),
+        keyLabel: "V",
+        appBundleID: vsCodeBundleID
     )
 }
 
@@ -69,6 +91,8 @@ final class ShortcutManager: ObservableObject {
     }
     @Published var failed: Set<UUID> = []
     @Published var accessibilityTrusted = AXIsProcessTrusted()
+    /// What the last shortcut press did, shown on the Shortcuts page.
+    @Published var lastResult: (date: Date, kind: InlineMessage.Kind, text: String)?
 
     private var refs: [EventHotKeyRef] = []
     private var idMap: [UInt32: UUID] = [:]
@@ -81,6 +105,19 @@ final class ShortcutManager: ObservableObject {
         } else {
             bindings = [.googleDefault]
         }
+        // Add the VS Code shortcut once (users who delete it keep it deleted).
+        if !UserDefaults.standard.bool(forKey: "shortcuts.addedVSCode") {
+            UserDefaults.standard.set(true, forKey: "shortcuts.addedVSCode")
+            if !bindings.contains(where: { $0.appBundleID == ShortcutBinding.vsCodeBundleID }) {
+                bindings.append(.vsCodeDefault)
+                if let d = try? JSONEncoder().encode(bindings) { UserDefaults.standard.set(d, forKey: "shortcuts") }
+            }
+        }
+    }
+
+    func report(_ kind: InlineMessage.Kind, _ text: String) {
+        lastResult = (Date(), kind, text)
+        if kind == .error || kind == .warning { NSSound.beep() }
     }
 
     func registerAll() {
@@ -130,15 +167,74 @@ final class ShortcutManager: ObservableObject {
     }
 
     func run(_ b: ShortcutBinding) {
+        switch b.action {
+        case .webSearch: search(b)
+        case .openInApp: openFinderSelection(b)
+        }
+    }
+
+    private func search(_ b: ShortcutBinding) {
+        checkAccessibility(prompt: false)
+        let frontApp = NSWorkspace.shared.frontmostApplication?.localizedName ?? "the front app"
         SelectionGrabber.selectedText { text in
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-                NSSound.beep()
+                if !self.accessibilityTrusted {
+                    self.report(.error, "\(b.display) was pressed, but Little Tools isn't allowed to read the selection. Turn it on under Accessibility above (after a rebuild, remove the old entry and add the app again).")
+                } else {
+                    self.report(.warning, "\(b.display) was pressed, but no selected text was found in \(frontApp).")
+                }
                 return
             }
             let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
             let q = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
             let s = b.urlTemplate.contains("%s") ? b.urlTemplate.replacingOccurrences(of: "%s", with: q) : b.urlTemplate + q
-            if let url = URL(string: s) { NSWorkspace.shared.open(url) } // default browser
+            if let url = URL(string: s) {
+                NSWorkspace.shared.open(url) // default browser
+                self.report(.success, "\(b.display): searched for “\(text.prefix(60))”.")
+            } else {
+                self.report(.error, "\(b.display): the web address isn't valid.")
+            }
+        }
+    }
+
+    /// Opens the items selected in Finder (or, with nothing selected, the folder
+    /// of the front Finder window) with the shortcut's app.
+    private func openFinderSelection(_ b: ShortcutBinding) {
+        guard let bundleID = b.appBundleID,
+              let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            report(.error, "\(b.display): the app for “\(b.name)” isn't installed. Choose an app on the Shortcuts page.")
+            return
+        }
+        let appName = FileManager.default.displayName(atPath: appURL.path).replacingOccurrences(of: ".app", with: "")
+        guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else {
+            report(.warning, "\(b.display) works in Finder: select a file or folder there first.")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = FinderSelection.read()
+            DispatchQueue.main.async {
+                switch result {
+                case .failure(let message):
+                    self.report(.error, "\(b.display): \(message)")
+                case .success(let urls):
+                    guard !urls.isEmpty else {
+                        self.report(.warning, "\(b.display): nothing is selected in Finder.")
+                        return
+                    }
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.activates = true
+                    NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: config) { _, error in
+                        DispatchQueue.main.async {
+                            if let error {
+                                self.report(.error, "\(b.display): couldn't open in \(appName): \(error.localizedDescription)")
+                            } else {
+                                let what = urls.count == 1 ? "“\(urls[0].lastPathComponent)”" : "\(urls.count) items"
+                                self.report(.success, "\(b.display): opened \(what) in \(appName).")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -149,6 +245,43 @@ final class ShortcutManager: ObservableObject {
         } else {
             accessibilityTrusted = AXIsProcessTrusted()
         }
+    }
+}
+
+/// Reads Finder's selection with AppleScript. macOS asks once for permission
+/// to control Finder (System Settings › Privacy & Security › Automation).
+enum FinderSelection {
+    enum Result { case success([URL]), failure(String) }
+
+    static func read() -> Result {
+        let source = """
+        tell application "Finder"
+            set out to ""
+            set sel to selection as alias list
+            if (count of sel) is 0 then
+                try
+                    set out to POSIX path of (target of front Finder window as alias)
+                end try
+            else
+                repeat with i in sel
+                    set out to out & POSIX path of i & linefeed
+                end repeat
+            end if
+            return out
+        end tell
+        """
+        var error: NSDictionary?
+        guard let script = NSAppleScript(source: source) else { return .failure("couldn't prepare the Finder script.") }
+        let output = script.executeAndReturnError(&error)
+        if let error {
+            let code = error[NSAppleScript.errorNumber] as? Int ?? 0
+            if code == -1743 {
+                return .failure("Little Tools isn't allowed to control Finder. Turn it on in System Settings › Privacy & Security › Automation › Little Tools › Finder.")
+            }
+            return .failure(error[NSAppleScript.errorMessage] as? String ?? "Finder didn't answer (error \(code)).")
+        }
+        let paths = (output.stringValue ?? "").split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+        return .success(paths.map { URL(fileURLWithPath: $0) })
     }
 }
 
@@ -315,12 +448,16 @@ struct ShortcutsView: View {
                                 .buttonStyle(.borderless)
                                 .accessibilityLabel("Delete \(b.name)")
                         }
-                        TextField("Web address", text: $b.urlTemplate,
-                                  prompt: Text("Web address, with %s for the selected text"))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .font(.callout.monospaced())
-                            .accessibilityLabel("Web address for \(b.name)")
+                        if b.action == .openInApp {
+                            AppChoiceRow(binding: $b)
+                        } else {
+                            TextField("Web address", text: $b.urlTemplate,
+                                      prompt: Text("Web address, with %s for the selected text"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .font(.callout.monospaced())
+                                .accessibilityLabel("Web address for \(b.name)")
+                        }
                         if manager.failed.contains(b.id) {
                             InlineMessage(kind: .warning, text: "\(b.display) is already used by macOS or another app. Choose another shortcut.")
                         } else if b.modifiers == UInt32(cmdKey) && b.keyCode == UInt32(kVK_ANSI_G) {
@@ -331,15 +468,39 @@ struct ShortcutsView: View {
                     .padding(.vertical, 4)
                 }
             } header: {
-                Text("Search Selected Text")
+                Text("Shortcuts")
             } footer: {
-                Text("Select text in any app and press the shortcut. It opens in your default browser.")
+                Text("Search shortcuts: select text in any app and press the shortcut; it opens in your default browser. Open shortcuts: select files or folders in Finder and press the shortcut.")
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Last Used") {
+                if let r = manager.lastResult {
+                    InlineMessage(kind: r.kind, text: r.text)
+                    Text(r.date.formatted(date: .omitted, time: .standard))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("No shortcut pressed since Little Tools started.").foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
         .toolbar {
             Menu {
+                Button("Open in Visual Studio Code") {
+                    var b = ShortcutBinding.vsCodeDefault
+                    b.id = UUID()
+                    manager.bindings.append(b)
+                }
+                Button("Open Finder Selection in Another App…") {
+                    if let app = AppChoiceRow.chooseApp() {
+                        manager.bindings.append(ShortcutBinding(
+                            name: "Open in \(app.name)", kind: .openInApp, urlTemplate: "",
+                            keyCode: UInt32(kVK_ANSI_O), modifiers: UInt32(cmdKey | optionKey | controlKey),
+                            keyLabel: "O", enabled: false, appBundleID: app.bundleID))
+                    }
+                }
+                Divider()
                 ForEach(presets, id: \.0) { p in
                     Button(p.0) {
                         manager.bindings.append(ShortcutBinding(name: p.0, urlTemplate: p.1,
@@ -351,8 +512,48 @@ struct ShortcutsView: View {
             } label: {
                 Label("Add Shortcut", systemImage: "plus")
             }
-            .help("Add a search shortcut")
+            .help("Add a shortcut")
         }
         .onAppear { manager.checkAccessibility(prompt: false) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            manager.checkAccessibility(prompt: false)
+        }
+    }
+}
+
+/// The app an "open" shortcut uses, with a button to pick another.
+struct AppChoiceRow: View {
+    @Binding var binding: ShortcutBinding
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let url = appURL {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    .resizable().frame(width: 18, height: 18)
+                    .accessibilityHidden(true)
+                Text("Opens the Finder selection in \(FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""))")
+                    .font(.callout)
+            } else {
+                InlineMessage(kind: .warning, text: "App not found (\(binding.appBundleID ?? "none")). Install it or choose another.")
+            }
+            Spacer()
+            Button("Choose App…") {
+                if let app = Self.chooseApp() { binding.appBundleID = app.bundleID }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private var appURL: URL? {
+        binding.appBundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+    }
+
+    static func chooseApp() -> (name: String, bundleID: String)? {
+        let p = NSOpenPanel()
+        p.directoryURL = URL(fileURLWithPath: "/Applications")
+        p.allowedContentTypes = [.application]
+        p.prompt = "Choose"
+        guard p.runModal() == .OK, let url = p.url, let id = Bundle(url: url)?.bundleIdentifier else { return nil }
+        return (FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""), id)
     }
 }

@@ -19,11 +19,11 @@ jobs:
       - name: Swift version
         run: swift --version
       - name: Build app
-        run: scripts/build.sh
+        run: LT_ADHOC=1 scripts/build.sh  # the signing job tests the certificate
       - name: Launch smoke test (every page)
         run: |
           mkdir -p build/screenshots
-          for page in menuBar fileNames thermals battery clipboard dotClean network disk shortcuts; do
+          for page in menuBar fileNames thermals battery displays clipboard dotClean network disk shortcuts; do
             defaults write local.littletools.app selectedTool -string "$page"
             open "build/Little Tools.app"
             sleep 6
@@ -39,6 +39,12 @@ jobs:
           sleep 6
           pgrep -x LittleTools >/dev/null || { echo "App exited with the debug popup"; exit 1; }
           screencapture -x build/screenshots/popup.png || true
+          pkill -x LittleTools || true
+      - name: Settings screenshot (Permissions tab)
+        run: |
+          LT_DEBUG_SETTINGS=permissions "build/Little Tools.app/Contents/MacOS/LittleTools" &
+          sleep 6
+          screencapture -x build/screenshots/settings-permissions.png || true
           pkill -x LittleTools || true
       - name: Disk scan benchmark
         run: |
@@ -59,6 +65,33 @@ jobs:
           name: screenshots
           path: build/screenshots
           if-no-files-found: ignore
+
+  signing:
+    name: Stable signature across rebuilds
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Temporary keychain
+        run: |
+          security create-keychain -p ci ci.keychain
+          security unlock-keychain -p ci ci.keychain
+          security set-keychain-settings ci.keychain
+          security list-keychains -d user -s ci.keychain $(security list-keychains -d user | tr -d '"')
+      - name: Build twice and compare the designated requirement
+        env:
+          LT_SIGN_KEYCHAIN_PASSWORD: ci
+        run: |
+          export LT_SIGN_KEYCHAIN="$HOME/Library/Keychains/ci.keychain-db"
+          scripts/build.sh | tee build1.log
+          grep -q "Signed: Little Tools Local" build1.log
+          codesign -dr - "build/Little Tools.app" 2>&1 | tee req1.txt
+          grep -q "certificate leaf" req1.txt
+          touch Sources/LittleTools/App.swift
+          scripts/build.sh | tee build2.log
+          grep -q "Created the signing certificate" build2.log && { echo "certificate created twice"; exit 1; } || true
+          codesign -dr - "build/Little Tools.app" > req2.txt 2>&1
+          diff req1.txt req2.txt && echo "Designated requirement is the same across rebuilds"
+          codesign --verify --deep --strict "build/Little Tools.app" && echo "Signature verifies"
 
   build-command-line-tools:
     runs-on: macos-15
