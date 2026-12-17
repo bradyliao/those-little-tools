@@ -24,7 +24,8 @@ What the app is, how to build it and its limits: [README.md](README.md). Design 
 |---|---|
 | 2026-11-28 | Swift + SwiftUI, native; prefer built-in tools (`networkquality`, `dot_clean`) so features don't get deprecated |
 | 2026-11-28 | Apple Silicon only |
-| 2026-11-28 | Build by cloning the repo and building locally (the Mac is often offline); or download the CI zip |
+| 2026-11-28 | Build by cloning the repo and building locally (the Mac is often offline) |
+| 2026-12-18 | Don't use GitHub to build: the owner's Mac does the builds; the `Build` workflow no longer runs on push or pull request, only if started by hand |
 | 2026-11-28 | Keep ⌘G for Google search even though it replaces Find Next everywhere |
 | 2026-11-28 | Follow Apple's HIG (the apple-design skill in `.claude/skills/apple-design/`) |
 | 2026-11-28 | Each tool has a reference app (AlDente, TG Pro, CopyClip, DaisyDisk, MonitorControl…): match its smoothness, not every feature |
@@ -40,7 +41,7 @@ What the app is, how to build it and its limits: [README.md](README.md). Design 
 ## Notes for agents
 
 - **Crash and hang reports** → don't paste a huge one into chat (a 7.8 MB report overflowed the context); send the first ~300 lines or the file.
-- **CI screenshots** → each page (artifact `screenshots`); set the page with `defaults write local.littletools.app selectedTool <id>` before launch; `LT_DEBUG_POPUP=1` screenshots the popup; `LT_BENCH_SCAN=<dir>` benchmarks the disk scanner.
+- **CI (manual runs only since 2026-12-18)** → screenshots each page (artifact `screenshots`); set the page with `defaults write local.littletools.app selectedTool <id>` before launch; `LT_DEBUG_POPUP=1` screenshots the popup; `LT_BENCH_SCAN=<dir>` benchmarks the disk scanner.
 - **CI can't reproduce** macOS 27 problems (older SDK and OS); check fixes on the owner's Mac.
 
 ---

@@ -30,7 +30,7 @@ Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md)
    - `scripts/build.sh --install` → also copies it to `/Applications`.
 3. **First launch:** right-click the app → **Open** (it's ad-hoc signed, not notarized).
 
-**No tools on the Mac?** Every push builds on GitHub Actions. Open the repo's **Actions** tab → latest **Build** run → download **Little-Tools** (a zip), then AirDrop it to the Mac.
+**Build on the Mac only.** GitHub doesn't build the app; the `Build` workflow runs only if started by hand from the Actions tab.
 
 ---
 

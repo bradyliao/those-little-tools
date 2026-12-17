@@ -1,9 +1,7 @@
 name: Build
 
+# Manual only (Brady, 2026-12-18): the app is built on his Mac, not on GitHub.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 jobs:
