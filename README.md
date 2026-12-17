@@ -54,3 +54,13 @@ Design follows Apple's Human Interface Guidelines — see [DESIGN.md](DESIGN.md)
 
 - **Fans and charging** use undocumented SMC keys (the same ones TG Pro, AlDente and `batt` use). Apple can change them in a macOS update; if that happens, those two pages stop working and the rest keeps working.
 - **⌘G** replaces Find Next in every app while the shortcut is on. Change it on the Shortcuts page.
+
+---
+
+## Development notes
+
+- **`@State` needs Xcode** → in newer SDKs SwiftUI's `@State` is a macro whose plugin (`SwiftUIMacros`) ships only with Xcode, so a Command Line Tools build failed. The code uses `ViewState` + `@StateObject`; CI fails on any `@State` and also builds with the Command Line Tools only.
+- **macOS 27 launch hang** → SwiftUI writes bindings (sidebar selection) back on every update; publishing unchanged values in `AppSettings` while the App scene observed it re-rendered forever. Settings setters ignore unchanged values; the App scene reads only `showMenuBarIcon` via `@AppStorage`.
+- **`ScrollView` in the `MenuBarExtra` window** → collapses to 0 height in the self-sizing window; give it an explicit height.
+- **Ad-hoc builds** (`LT_ADHOC=1`) → Accessibility must be granted again after each rebuild.
+- Status, decisions and next steps: [PLAN.md](PLAN.md).
